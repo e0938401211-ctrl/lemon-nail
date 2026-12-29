@@ -20,6 +20,8 @@ export const minutesUntil = (day, s, now) =>
 
 export const STEP = 30;            // 每 30 分鐘一個可預約起點
 export const HOLD_MINUTES = 15;    // 訂金未付時，時段保留多久
+export const DEFAULT_MINUTES = 120; // 服務沒填時間時，先保留多久
+export const minutesOf = service => service.duration || DEFAULT_MINUTES;
 export const LIVE = ['pending', 'confirmed', 'arrived', 'done']; // 會佔用時段的狀態
 export const NEXT = {
   pending: ['confirmed', 'cancelled'], confirmed: ['arrived', 'no_show', 'cancelled'],

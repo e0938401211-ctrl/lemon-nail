@@ -1,5 +1,5 @@
 // 示範資料，只存在這個頁面的記憶體裡
-import { slotsFor, pickStaff, depositAfter, nowIn, addDays, weekday, nextFor, minutesUntil } from './core.js?v=516e91e1';
+import { slotsFor, pickStaff, depositAfter, nowIn, addDays, weekday, nextFor, minutesUntil, minutesOf } from './core.js?v=4d9f09d0';
 const err = code => Object.assign(new Error(code), { code });
 const copy = x => JSON.parse(JSON.stringify(x));
 const week = (days, a, b) => Object.fromEntries(days.map(d => [d, [a, b]]));
@@ -34,7 +34,7 @@ function seed() {
 }
 export function makeMock(saved) {
   const db = saved || seed(), now = () => nowIn(db.shop.tz);
-  const slots = ({ serviceId, staffId, day, skip, shop }) => slotsFor({ staff: db.staff, bookings: db.bookings.filter(b => b.code !== skip), serviceId, staffId, duration: db.services.find(x => x.id === serviceId).duration, day, now: now(), lead: shop ? 0 : db.shop.lead });
+  const slots = ({ serviceId, staffId, day, skip, shop }) => slotsFor({ staff: db.staff, bookings: db.bookings.filter(b => b.code !== skip), serviceId, staffId, duration: minutesOf(db.services.find(x => x.id === serviceId)), day, now: now(), lead: shop ? 0 : db.shop.lead });
   const get = (code, phone) => { const b = db.bookings.find(x => x.code === code && x.phone.replace(/\D/g, '') === phone.replace(/\D/g, '')); if (!b) throw err('not_found'); return b; };
   const byId = id => db.bookings.find(x => x.id === id);
   const change = (b, to, by) => { if (!nextFor(b, now()).includes(to)) throw err('state'); b.deposit_status = depositAfter(b, to, { by, freeHours: db.shop.free_hours, now: now() }); if (to === 'confirmed') b.deposit = 0; b.status = to; return copy(b); };
@@ -43,7 +43,7 @@ export function makeMock(saved) {
     const slot = slots({ ...q, shop }).find(x => x.s === q.s); if (!slot) throw err('slot_taken');
     const sv = db.services.find(x => x.id === q.serviceId), dep = shop ? 0 : Math.min(db.shop.deposit, sv.price);
     const code = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random() * 32 | 0]).join('');
-    const b = { id: ++db.seq, code, day: q.day, s: q.s, e: q.s + sv.duration, status: dep ? 'pending' : 'confirmed', staff_id: pickStaff(slot.staff, db.bookings, q.day), service_id: sv.id, style_id: q.styleId, price: sv.price, deposit: dep, deposit_status: dep ? 'unpaid' : 'none', name: q.name, phone: q.phone, note: q.note };
+    const b = { id: ++db.seq, code, day: q.day, s: q.s, e: q.s + minutesOf(sv), status: dep ? 'pending' : 'confirmed', staff_id: pickStaff(slot.staff, db.bookings, q.day), service_id: sv.id, style_id: q.styleId, price: sv.price, deposit: dep, deposit_status: dep ? 'unpaid' : 'none', name: q.name, phone: q.phone, note: q.note };
     db.bookings.push(b); return copy(b);
   };
   const move = (b, { day, s }, shop) => { if (!slots({ serviceId: b.service_id, staffId: b.staff_id, day, skip: b.code, shop }).some(x => x.s === s)) throw err('slot_taken'); b.e = s + b.e - b.s; b.s = s; b.day = day; };

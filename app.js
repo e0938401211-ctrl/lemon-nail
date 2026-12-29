@@ -1,6 +1,6 @@
-import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE } from './core.js?v=516e91e1';
-import { makeT } from './i18n.js?v=516e91e1';
-import { nailSet, heroArt } from './art.js?v=516e91e1';
+import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES } from './core.js?v=4d9f09d0';
+import { makeT } from './i18n.js?v=4d9f09d0';
+import { nailSet, heroArt } from './art.js?v=4d9f09d0';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -17,7 +17,8 @@ export async function start(api, saved) {
   const per = id => (A || data).staff.find(x => x.id === id) || data.staff.find(x => x.id === id);
   const sty = id => (A || data).styles.find(x => x.id === id) || data.styles.find(x => x.id === id);
   const dayText = d => (S.lang === 'vi' ? `${t.wd(weekday(d))} ${+d.slice(8)}/${+d.slice(5, 7)}` : `${+d.slice(5, 7)}/${+d.slice(8)}（${t.wd(weekday(d))}）`);
-  const when = b => `${dayText(b.day)} ${hm(b.s)}–${hm(b.e)}`;
+  const dur = m => [Math.floor(m / 60) && t('hr', { n: Math.floor(m / 60) }), m % 60 && `${m % 60} ${t('mins')}`].filter(Boolean).join(' ');
+  const when = b => `${dayText(b.day)} ${hm(b.s)}${svc(b.service_id)?.duration ? `–${hm(b.e)}` : ''}`; // 沒填時間的服務不顯示結束時間
   const btn = (a, v, label, c = '', extra = '') => `<button type="button" class="${c}" data-a="${a}" data-v="${esc(v)}" ${extra}>${label}</button>`;
   const on = x => `aria-pressed="${!!x}"`;
   const field = (id, label, val, attr = '') => `<label for="${id}">${label}<input id="${id}" name="${id}" value="${esc(val)}" ${attr}></label>`;
@@ -46,7 +47,7 @@ export async function start(api, saved) {
     ${styles.length ? `<section><div class="wrap"><h2>${t('pickStyle')}</h2><p>${t('pickStyleSub')}</p><div class="styles">${styles.map((x, i) =>
       btn('style', x.id, `<div class="pic" style="--tint:${TINT[i % 4]}">${pic(x)}</div><span>${esc(t.nm(x))}<small>${esc(t.nm(svc(x.service_id)))} · ${nt(svc(x.service_id)?.price ?? 0)}</small></span>`, 'st', on(s.style === x.id))).join('')}</div></div></section>` : ''}
     <section class="book" id="book"><div class="wrap cols"><div class="steps">
-      <div><h2>${t('pickService')}</h2><div class="svc">${active().map(x => btn('service', x.id, `<span>${esc(t.nm(x))}<small>${x.duration} ${t('mins')}</small>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><b>${nt(x.price)}</b>`, 'opt', on(s.service === x.id))).join('')}</div></div>
+      <div><h2>${t('pickService')}</h2><div class="svc">${active().map(x => btn('service', x.id, `<span>${esc(t.nm(x))}${x.duration ? `<small>${dur(x.duration)}</small>` : ''}${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><b>${nt(x.price)}</b>`, 'opt', on(s.service === x.id))).join('')}</div></div>
       <div><h2>${t('pickTech')}</h2><div class="row">${btn('staff', '', t('anyTech'), '', on(!s.staff))}${data.staff.filter(p => p.active && (!s.service || p.service_ids.includes(s.service))).map(p => btn('staff', p.id, esc(t.nm(p)), '', on(s.staff === p.id))).join('')}</div></div>
       <div><h2>${t('pickTime')}</h2>${calendar(s.day, 'day')}${sv ? times(S.slots, s.s, 'time') : `<p class="soft">${t('e_required', { x: t('service') })}</p>`}</div>
       <div><h2>${t('yourInfo')}</h2><div class="form">${field('f-name', t('name'), S.form['f-name'], 'autocomplete="name" maxlength="60"')}${field('f-phone', t('phone'), S.form['f-phone'], 'type="tel" autocomplete="tel" maxlength="20"')}<label class="full" for="f-note">${t('note')}<textarea id="f-note" rows="2" maxlength="300" placeholder="${t('notePh')}">${esc(S.form['f-note'])}</textarea></label></div></div>
@@ -87,7 +88,8 @@ export async function start(api, saved) {
     <div><h3>${t('skills')}</h3><div class="row">${A.services.filter(x => !x.deleted).map(x => `<label class="ck"><input type="checkbox" data-sk="${x.id}" ${p.service_ids.includes(x.id) ? 'checked' : ''}>${esc(t.nm(x))}</label>`).join('')}</div></div>
     <div><h3>${t('offDays')}</h3><div class="row">${p.off.filter(d => d >= now().day).map(d => `<label class="ck"><input type="checkbox" data-off="${d}" checked>${dayText(d)}</label>`).join('')}<label>${t('offPh')}<input type="date" data-offnew min="${now().day}"></label></div></div>
     <div class="row sp"><button class="go">${t('save')}</button>${btn('delAsk', `staff:${p.id}`, t('delete'), 'warn')}</div></form>`).join('') + adder('staff');
-  const serviceView = () => A.services.filter(x => !x.deleted).map(x => `<form class="ed" data-save="service" data-id="${x.id}"><div class="form">${field(`sn${x.id}`, t('nameZh'), x.name, 'data-f="name" required maxlength="60"')}${field(`sv${x.id}`, t('svcNote'), x.note, 'data-f="note" maxlength="100"')}${field(`sd${x.id}`, t('minutes'), x.duration, 'data-f="duration" type="number" min="15" max="600" step="15" required')}${field(`sp${x.id}`, t('priceNt'), x.price, 'data-f="price" type="number" min="0" max="100000" required')}</div><div class="row"><label class="ck"><input type="checkbox" data-f="active" ${x.active ? 'checked' : ''}>${t('active')}</label><button class="go">${t('save')}</button>${btn('delAsk', `service:${x.id}`, t('delete'), 'warn')}</div></form>`).join('') + adder('service');
+  const durations = cur => `<option value="">${t('noDur', { x: dur(DEFAULT_MINUTES) })}</option>${[...new Set([...Array.from({ length: 16 }, (_, i) => (i + 1) * 30), ...(cur ? [cur] : [])])].sort((a, b) => a - b).map(m => `<option value="${m}" ${m === cur ? 'selected' : ''}>${dur(m)}</option>`).join('')}`;
+  const serviceView = () => A.services.filter(x => !x.deleted).map(x => `<form class="ed" data-save="service" data-id="${x.id}"><div class="form">${field(`sn${x.id}`, t('nameZh'), x.name, 'data-f="name" required maxlength="60"')}${field(`sv${x.id}`, t('svcNote'), x.note, 'data-f="note" maxlength="100"')}<label for="sd${x.id}">${t('minutes')}<select id="sd${x.id}" data-f="duration">${durations(x.duration)}</select></label>${field(`sp${x.id}`, t('priceNt'), x.price, 'data-f="price" type="number" min="0" max="100000" required')}</div><div class="row"><label class="ck"><input type="checkbox" data-f="active" ${x.active ? 'checked' : ''}>${t('active')}</label><button class="go">${t('save')}</button>${btn('delAsk', `service:${x.id}`, t('delete'), 'warn')}</div></form>`).join('') + adder('service');
   const adder = k => `<div class="ed"><div>${btn('new', k, `+ ${t('add')}`)}</div></div>`;
   const stylesView = () => `<form class="ed" data-save="style"><div class="form">${field('st-n', t('nameZh'), '', 'data-f="name" required maxlength="60"')}${field('st-v', t('nameVi'), '', 'data-f="name_vi" maxlength="60"')}<label for="st-s">${t('service')}<select id="st-s" data-f="service_id">${A.services.filter(x => !x.deleted).map(x => `<option value="${x.id}">${esc(t.nm(x))}</option>`).join('')}</select></label><label for="st-p">${t('photo')}<input id="st-p" type="file" accept="image/*" required></label></div><div><button class="go">${t('add')}</button></div></form>
     <div class="styles">${A.styles.map((x, i) => `<div class="card" style="padding:0 0 12px;overflow:hidden"><div class="st"><div class="pic" style="--tint:${TINT[i % 4]}">${pic(x)}</div><span>${esc(t.nm(x))}<small>${esc(t.nm(svc(x.service_id)))}</small></span></div><div style="padding-inline:14px">${btn('delAsk', `style:${x.id}`, t('delete'), 'warn')}</div></div>`).join('')}</div>`;
@@ -122,7 +124,7 @@ export async function start(api, saved) {
     cancel: b => `<h2>${t('cancelAsk')}</h2>${b.deposit_status === 'paid' ? `<p>${t(minutesUntil(b.day, b.s, now()) >= shop.free_hours * 60 ? 'cancelRefund' : 'cancelCredit')}</p>` : ''}<div class="row">${btn('cancel', '', t('cancel'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     move: d => `<h2>${t('moveTitle')}</h2>${calendar(d.day, 'mday')}${times(d.slots, null, 'mtime')}<div>${btn('close', '', t('keep'))}</div>`,
     booking: b => `<div class="row sp"><h2>${esc(b.name)}</h2><b>${t('s_' + b.status)}</b></div><p>${esc(b.phone)}</p>${facts(b)}${b.note ? `<p>${esc(b.note)}</p>` : ''}${nextFor(b, now()).length ? `<div><h3 style="margin-bottom:8px">${t('nextStep')}</h3><div class="row">${nextFor(b, now()).map((k, i) => btn('status', `${b.id}:${k}`, t('a_' + k), i ? (['cancelled', 'no_show'].includes(k) ? 'warn' : '') : ['cancelled', 'no_show'].includes(k) ? 'warn' : 'go')).join('')}${['pending', 'confirmed'].includes(b.status) ? btn('amove', b.id, t('move')) : ''}</div></div>` : ''}<div>${btn('close', '', t('close'))}</div>`,
-    walk: d => `<h2>${t('addWalk')}</h2><div class="form">${field('w-name', t('name'), S.form['w-name'], 'maxlength="60"')}${field('w-phone', t('phone'), S.form['w-phone'], 'type="tel" maxlength="20"')}<label class="full" for="w-service">${t('service')}<select id="w-service" data-ch="walk">${A.services.filter(x => x.active).map(x => `<option value="${x.id}" ${x.id === d.service ? 'selected' : ''}>${esc(t.nm(x))} · ${x.duration} ${t('mins')}</option>`).join('')}</select></label></div>${calendar(d.day, 'wday')}${times(d.slots, d.s, 'wtime')}${d.err ? `<p class="err" role="alert">${esc(d.err)}</p>` : ''}<div class="row">${btn('walk', '', t('add'), 'go')}${btn('close', '', t('keep'))}</div>`,
+    walk: d => `<h2>${t('addWalk')}</h2><div class="form">${field('w-name', t('name'), S.form['w-name'], 'maxlength="60"')}${field('w-phone', t('phone'), S.form['w-phone'], 'type="tel" maxlength="20"')}<label class="full" for="w-service">${t('service')}<select id="w-service" data-ch="walk">${A.services.filter(x => x.active).map(x => `<option value="${x.id}" ${x.id === d.service ? 'selected' : ''}>${esc(t.nm(x))}${x.duration ? ` · ${dur(x.duration)}` : ''}</option>`).join('')}</select></label></div>${calendar(d.day, 'wday')}${times(d.slots, d.s, 'wtime')}${d.err ? `<p class="err" role="alert">${esc(d.err)}</p>` : ''}<div class="row">${btn('walk', '', t('add'), 'go')}${btn('close', '', t('keep'))}</div>`,
   };
   function dialog(kind, arg) {
     const e = $('#dlg'); dlg = kind ? { kind, arg } : null;
@@ -132,14 +134,25 @@ export async function start(api, saved) {
   }
 
   /* ---------- 繪製 ---------- */
+  // 重畫時保留其他表單還沒儲存的內容；剛存好的那張除外
+  let savedForm = '';
+  const inputs = f => [...f.querySelectorAll('input:not([type=file]),select')];
+  const dirty = e => (e.type === 'checkbox' ? e.checked !== e.defaultChecked : e.tagName === 'SELECT' ? e.value !== ([...e.options].find(o => o.defaultSelected) || e.options[0])?.value : e.value !== e.defaultValue);
+  const formKey = f => `${f.dataset.save}:${f.dataset.id}`;
+  const keepEdits = () => {
+    const old = [...document.querySelectorAll('form[data-id]')].filter(f => formKey(f) !== savedForm && inputs(f).some(dirty)).map(f => [formKey(f), inputs(f).map(e => (dirty(e) ? (e.type === 'checkbox' ? e.checked : e.value) : undefined))]);
+    savedForm = '';
+    return () => document.querySelectorAll('form[data-id]').forEach(f => { const v = old.find(x => x[0] === formKey(f))?.[1], now = inputs(f); if (v?.length === now.length) now.forEach((e, i) => { if (v[i] !== undefined) e[e.type === 'checkbox' ? 'checked' : 'value'] = v[i]; }); });
+  };
   function render() {
+    const putBack = keepEdits();
     t = makeT(S.lang); document.documentElement.lang = S.lang === 'vi' ? 'vi' : 'zh-Hant';
     const cur = (A && S.view === 'admin' ? A.shop : shop) || {}; if (cur.color) document.documentElement.style.setProperty('--brand', cur.color);
     const keep = document.activeElement?.dataset?.a && [document.activeElement.dataset.a, document.activeElement.dataset.v], sx = [...document.querySelectorAll('#app .scroll')].map(e => [e.id, e.scrollLeft]);
     const tabs = api.demo && !api.split ? ['book', 'mine', 'admin'] : S.view === 'admin' ? [] : ['book', 'mine'];
     $('#app').innerHTML = `${api.installable ? `<p class="demo">${t('demoBar')}</p>` : ''}<header class="top"><div class="wrap"><b>${esc(cur.name || '美甲預約')}</b><nav>${tabs.map(v => btn('view', v, t({ book: 'tabBook', mine: 'tabMine', admin: 'tabAdmin' }[v]), '', S.view === v ? 'aria-current="page"' : '')).join('')}</nav>${btn('lang', S.lang === 'vi' ? 'zh' : 'vi', S.lang === 'vi' ? '中文' : 'Tiếng Việt')}</div></header>
       <main>${{ book: bookView, mine: mineView, admin: adminView }[S.view]()}</main>${S.view === 'admin' ? '' : `<footer><div class="wrap row sp"><span>${esc(cur.name)}${cur.address ? ` · ${esc(cur.address)}` : ''}</span>${api.demo ? `<span>${t('sample')}</span>` : ''}${installBtn()}</div></footer>`}`;
-    sx.forEach(([id, x]) => id && document.getElementById(id)?.scrollTo(x, 0));
+    putBack(); sx.forEach(([id, x]) => id && document.getElementById(id)?.scrollTo(x, 0));
     if (keep) [...document.querySelectorAll('#app [data-a]')].find(e => e.dataset.a === keep[0] && e.dataset.v === keep[1])?.focus({ preventScroll: true });
   }
   async function loadSlots() {
@@ -197,6 +210,7 @@ export async function start(api, saved) {
     const k = f.dataset.save; if (f.dataset.id) o.id = +f.dataset.id;
     if (k === 'login') { await api.login(f.querySelector('#l-e').value, f.querySelector('#l-p').value); S.err = ''; return loadAdmin(); }
     if (k === 'signup') { await api.signup(o); S.err = ''; S.menu = 'shop'; return loadAdmin(); }
+    if (k === 'service') o.duration ||= null;
     if (k === 'shop') o.color = A.shop.color;
     if (k === 'style') { o.image = await shrink(f.querySelector('[type=file]').files[0]); }
     if (k === 'staff') {
@@ -204,7 +218,7 @@ export async function start(api, saved) {
       o.service_ids = [...f.querySelectorAll('[data-sk]:checked')].map(e => +e.dataset.sk); const nd = f.querySelector('[data-offnew]').value;
       o.off = [...f.querySelectorAll('[data-off]:checked')].map(e => e.dataset.off).concat(nd || []);
     }
-    await api.save(k, o); S.err = ''; await loadAdmin(); toast(t('saved'));
+    await api.save(k, o); S.err = ''; savedForm = formKey(f); await loadAdmin(); toast(t('saved'));
   };
 
   document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) run(b.dataset.a, b.dataset.v); });
