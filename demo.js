@@ -1,10 +1,10 @@
-// 客人頁與店家後台共用。示範資料只存在同一個瀏覽器，隔天自動重置
+// 客人頁與店家後台共用。資料只存在同一個瀏覽器，不會自動重置
 import { start } from './app.js';
 import { makeMock } from './mock.js';
 import { nowIn } from './core.js';
 const KEY = 'lemon-demo', today = nowIn('Asia/Taipei').day;
 let memory; // 瀏覽器不允許儲存時，改放記憶體
-const read = () => { try { memory = JSON.parse(localStorage.getItem(KEY)) || memory; } catch { /* 用記憶體 */ } return memory?.today === today ? memory.db : undefined; };
+const read = () => { try { memory = JSON.parse(localStorage.getItem(KEY)) || memory; } catch { /* 用記憶體 */ } return memory?.db; };
 const write = db => { memory = { today, db }; try { localStorage.setItem(KEY, JSON.stringify(memory)); } catch { /* 用記憶體 */ } };
 const base = makeMock(read()); write(base.dump());
 const api = { demo: true, installable: true, split: true, watch: fn => addEventListener('storage', e => { if (e.key === KEY) fn(); }) };
