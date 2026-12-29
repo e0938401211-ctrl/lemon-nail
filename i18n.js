@@ -35,6 +35,7 @@ const D = {
   e_has_bookings: ['有客人正在服務中，完成後才能刪除。', 'Đang có khách được phục vụ. Vui lòng hoàn thành trước khi xóa.'],
   thisM: ['本月', 'Tháng này'], wholeM: ['看整個月', 'Xem cả tháng'],
   ym: ['{y} 年 {m} 月', 'Tháng {m}/{y}'], prevM: ['上個月', 'Tháng trước'], nextM: ['下個月', 'Tháng sau'],
+  expTitle: ['讓所有手機都看到你的設定', 'Cho mọi điện thoại thấy cài đặt của bạn'], expTip: ['目前的修改只存在這台裝置。下載設定檔後傳給 Claude，寫進網站，其他人打開就會看到。檔案包含店家、美甲師、服務和作品，不含客人的預約資料。', 'Các thay đổi hiện chỉ lưu trên thiết bị này. Hãy tải tệp cài đặt và gửi cho Claude để đưa vào trang web. Tệp gồm thông tin tiệm, thợ, dịch vụ và mẫu, không có dữ liệu khách.'], expBtn: ['下載設定檔', 'Tải tệp cài đặt'],
   demoBar: ['示範版：預約不會送到店家，也不會扣款。', 'Bản dùng thử: lịch hẹn không gửi đến tiệm và không trừ tiền.'],
   sample: ['店家、美甲師、價格與預約皆為示範資料。', 'Tiệm, thợ, giá và lịch hẹn đều là dữ liệu mẫu.'],
   e_required: ['請先完成：{x}', 'Vui lòng điền: {x}'], e_slot_taken: ['這個時段剛被預約走了，請選別的時間。', 'Giờ này vừa có người đặt. Vui lòng chọn giờ khác.'], e_not_found: ['找不到這筆預約，請確認代碼和手機號碼。', 'Không tìm thấy lịch hẹn. Hãy kiểm tra mã và số điện thoại.'], e_phone: ['請輸入正確的手機號碼。', 'Vui lòng nhập đúng số điện thoại.'], e_login: ['電子郵件或密碼不正確。', 'Email hoặc mật khẩu không đúng.'], e_rate: ['嘗試次數太多，請稍後再試。', 'Thử quá nhiều lần. Vui lòng thử lại sau.'], e_bad: ['資料格式不正確，請檢查後再試。', 'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.'], e_state: ['這筆預約的狀態已改變，請重新整理。', 'Trạng thái lịch hẹn đã thay đổi. Vui lòng tải lại.'], e_net: ['連線失敗，請再試一次。', 'Lỗi kết nối. Vui lòng thử lại.'], e_slug: ['這個網址代稱或電子郵件已被使用。', 'Tên đường dẫn hoặc email đã được dùng.'],

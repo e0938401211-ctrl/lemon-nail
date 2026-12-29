@@ -1,7 +1,7 @@
 // 客人頁與店家後台共用。資料只存在同一個瀏覽器，不會自動重置
-import { start } from './app.js?v=b0c694a5';
-import { makeMock } from './mock.js?v=b0c694a5';
-import { nowIn } from './core.js?v=b0c694a5';
+import { start } from './app.js?v=ff5649a0';
+import { makeMock } from './mock.js?v=ff5649a0';
+import { nowIn } from './core.js?v=ff5649a0';
 const KEY = 'lemon-demo', today = nowIn('Asia/Taipei').day;
 let memory; // 瀏覽器不允許儲存時，改放記憶體
 const read = () => { try { memory = JSON.parse(localStorage.getItem(KEY)) || memory; } catch { /* 用記憶體 */ } return memory?.db; };
@@ -10,5 +10,6 @@ const base = makeMock(read()); write(base.dump());
 const api = { demo: true, installable: true, split: true, watch: fn => addEventListener('storage', e => { if (e.key === KEY) fn(); }) };
 // 每次都先讀最新資料再執行，兩個分頁同時開著也會一致
 for (const k of Object.keys(base)) if (!['demo', 'dump'].includes(k)) api[k] = async (...a) => { const m = makeMock(read()), r = await m[k](...a); write(m.dump()); return r; };
+api.exportData = () => { const { bookings, ...rest } = read(); return rest; }; // 不含客人資料
 start(api, { view: document.body.dataset.view || 'book' });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('./sw.js', import.meta.url)).catch(() => {});
