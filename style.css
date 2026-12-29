@@ -58,6 +58,7 @@ dialog{border:0;border-radius:20px;background:var(--bg);color:var(--ink);padding
 .bk b{display:block;font-size:14px}.bk.pending{background:repeating-linear-gradient(-45deg,#fff 0 8px,#f3ecd0 8px 16px);outline:1.5px dashed #a98700;outline-offset:-2px}.bk.arrived{background:#f7a8c0}.bk.done{background:#cfe0d1}.bk.no_show{background:#d9d9d6;text-decoration:line-through}
 .nowl{position:absolute;inset-inline:0;border-top:2.5px solid var(--hot);pointer-events:none}
 .kpi b{font-size:26px;margin-right:4px}.todo{border:1.5px solid var(--hot);border-radius:16px;padding:12px 16px;margin-bottom:16px;display:grid;gap:8px}
+.todo .list{display:grid;gap:8px;max-height:210px;overflow-y:auto}
 .ed{border-top:1.5px solid var(--line);padding-block:18px;display:grid;gap:14px}
 .wk{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:6px 18px}.wk div{display:grid;grid-template-columns:62px 1fr 1fr;gap:6px;align-items:center}.wk select{padding:6px;min-height:40px}
 .sw{width:44px;border-radius:50%;padding:0}

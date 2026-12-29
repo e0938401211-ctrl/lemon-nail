@@ -52,9 +52,10 @@ export function makeMock(saved) {
     load: async () => copy({ shop: db.shop, services: db.services, staff: db.staff, styles: db.styles }),
     slots: async q => slots(q), book: async q => book(q), pay: async ({ code, phone }) => { const b = get(code, phone); b.status = 'confirmed'; b.deposit_status = 'paid'; return copy(b); },
     find: async (c, p) => copy(get(c, p)), cancel: async (c, p) => change(get(c, p), 'cancelled', 'customer'), move: async (c, p, q) => move(get(c, p), q),
-    admin: async day => copy({ shop: db.shop, services: db.services, staff: db.staff, styles: db.styles, bookings: db.bookings.filter(b => b.day === day), todo: db.bookings.filter(b => ['refund_due', 'credit'].includes(b.deposit_status)) }),
+    admin: async day => copy({ shop: db.shop, services: db.services, staff: db.staff, styles: db.styles, bookings: db.bookings.filter(b => b.day === day), todo: db.bookings.filter(b => !b.todo_hidden && ['refund_due', 'credit'].includes(b.deposit_status)) }),
     status: async (id, to) => change(byId(id), to, 'shop'), deposit: async (id, to) => { byId(id).deposit_status = to; }, adminMove: async (id, q) => move(byId(id), q, true), adminBook: async q => book(q, true),
     save: async (k, o) => { if (k === 'shop') return Object.assign(db.shop, o); const l = db[{ staff: 'staff', service: 'services', style: 'styles' }[k]], x = l.find(i => i.id === o.id); if (x) { if (k === 'service' && x.name !== o.name) x.name_vi = ''; Object.assign(x, o); } else l.push({ ...o, id: ++db.seq }); },
+    hide: async ids => { db.bookings.forEach(b => { if (ids.includes(b.id)) b.todo_hidden = true; }); }, clear: async () => { db.bookings = []; },
     remove: async (kind, id, force) => {
       if (kind !== 'style') {
         const open = db.bookings.filter(b => b[`${kind}_id`] === id && b.day >= now().day && ['pending', 'confirmed', 'arrived'].includes(b.status));
