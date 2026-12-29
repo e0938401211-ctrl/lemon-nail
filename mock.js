@@ -55,6 +55,13 @@ export function makeMock(saved) {
     admin: async day => copy({ shop: db.shop, services: db.services, staff: db.staff, styles: db.styles, bookings: db.bookings.filter(b => b.day === day), todo: db.bookings.filter(b => ['refund_due', 'credit'].includes(b.deposit_status)) }),
     status: async (id, to) => change(byId(id), to, 'shop'), deposit: async (id, to) => { byId(id).deposit_status = to; }, adminMove: async (id, q) => move(byId(id), q, true), adminBook: async q => book(q, true),
     save: async (k, o) => { if (k === 'shop') return Object.assign(db.shop, o); const l = db[{ staff: 'staff', service: 'services', style: 'styles' }[k]], x = l.find(i => i.id === o.id); if (x) Object.assign(x, o); else l.push({ ...o, id: ++db.seq }); },
-    delStyle: async id => { db.styles = db.styles.filter(x => x.id !== id); db.bookings.forEach(b => { if (b.style_id === id) b.style_id = null; }); },
+    remove: async (kind, id, force) => {
+      if (kind !== 'style') {
+        const open = db.bookings.filter(b => b[`${kind}_id`] === id && b.day >= now().day && ['pending', 'confirmed', 'arrived'].includes(b.status));
+        if (open.length && (!force || open.some(b => b.status === 'arrived'))) throw err('has_bookings');
+        open.forEach(b => change(b, 'cancelled', 'shop'));
+        Object.assign(db[kind === 'staff' ? 'staff' : 'services'].find(x => x.id === id), { active: false, deleted: true }); return;
+      }
+      db.styles = db.styles.filter(x => x.id !== id); db.bookings.forEach(b => { if (b.style_id === id) b.style_id = null; }); },
   };
 }
