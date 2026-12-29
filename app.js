@@ -1,6 +1,6 @@
-import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=4e03bed0';
-import { makeT } from './i18n.js?v=4e03bed0';
-import { nailSet, heroArt } from './art.js?v=4e03bed0';
+import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=c74b0fcb';
+import { makeT } from './i18n.js?v=c74b0fcb';
+import { nailSet, heroArt } from './art.js?v=c74b0fcb';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -110,11 +110,11 @@ export async function start(api, saved) {
   const adder = k => `<div class="ed"><div>${btn('new', k, `+ ${t('add')}`)}</div></div>`;
   const stylesView = () => `<form class="ed" data-save="style"><div class="form">${field('st-n', t('nameZh'), '', 'data-f="name" required maxlength="60"')}${field('st-v', t('nameVi'), '', 'data-f="name_vi" maxlength="60"')}<label for="st-s">${t('service')}<select id="st-s" data-f="service_id">${A.services.filter(x => !x.deleted).map(x => `<option value="${x.id}">${esc(t.nm(x))}</option>`).join('')}</select></label><label for="st-p">${t('photo')}<input id="st-p" type="file" accept="image/*" required></label></div><div><button class="go">${t('add')}</button></div></form>
     <div class="styles">${A.styles.map((x, i) => `<div class="card" style="padding:0 0 12px;overflow:hidden"><div class="st"><div class="pic" style="--tint:${TINT[i % 4]}">${pic(x)}</div><span>${esc(t.nm(x))}<small>${esc(t.nm(svc(x.service_id)))}</small></span></div><div style="padding-inline:14px">${btn('delAsk', `style:${x.id}`, t('delete'), 'warn')}</div></div>`).join('')}</div>`;
-  const shopView = () => `${api.exportData ? `<div class="todo"><b>${t('expTitle')}</b><p>${t('expTip')}</p><div>${btn('exportData', '', t('expBtn'), 'go')}</div></div>` : ''}<form class="ed" data-save="shop"><div class="form">${field('sh-n', t('shopName'), A.shop.name, 'data-f="name" required maxlength="60"')}${field('sh-a', t(api.demo ? 'address' : 'addressIn'), A.shop.address, 'data-f="address" maxlength="120"')}${field('sh-t', t('tagline'), A.shop.tagline, 'data-f="tagline" maxlength="120"')}${field('sh-u', t('taglineVi'), A.shop.tagline_vi, 'data-f="tagline_vi" maxlength="160"')}${field('sh-d', t('depAmt'), A.shop.deposit, 'data-f="deposit" type="number" min="0" max="10000" required')}${field('sh-h', t('freeH'), A.shop.free_hours, 'data-f="free_hours" type="number" min="0" max="168" required')}${field('sh-l', t('leadM'), A.shop.lead, 'data-f="lead" type="number" min="0" max="10080" step="30" required')}</div>
+  const shopView = () => `${api.exportData ? `<div class="todo"><b>${t('expTitle')}</b><p>${t('expTip')}</p><div>${btn('exportData', '', t('expBtn'), 'go')}</div></div>` : ''}<form class="ed" data-save="shop"><div class="form">${field('sh-n', t('shopName'), A.shop.name, 'data-f="name" required maxlength="60"')}${field('sh-a', t(api.demo ? 'address' : 'addressIn'), A.shop.address, 'data-f="address" maxlength="120"')}${field('sh-t', t('tagline'), A.shop.tagline, 'data-f="tagline" maxlength="120"')}${field('sh-u', t('taglineVi'), A.shop.tagline_vi, 'data-f="tagline_vi" maxlength="160"')}${api.noDeposit ? '' : `${field('sh-d', t('depAmt'), A.shop.deposit, 'data-f="deposit" type="number" min="0" max="10000" required')}${field('sh-h', t('freeH'), A.shop.free_hours, 'data-f="free_hours" type="number" min="0" max="168" required')}`}${field('sh-l', t('leadM'), A.shop.lead, 'data-f="lead" type="number" min="0" max="10080" step="30" required')}</div>
     <div><h3 style="margin-bottom:8px">${t('color')}</h3><div class="row">${COLORS.map(c => btn('color', c, '', 'sw', `${on(A.shop.color === c)} aria-label="${c}" style="background:${c}"`)).join('')}</div></div>
-    <p class="soft">${t('legal')}</p><div><button class="go">${t('save')}</button></div></form>${api.split ? `<div class="ed"><p><a href="../">${t('publicLink')}</a></p></div>` : ''}${api.demo ? '' : `<div class="ed"><p>${t('publicLink')}：<a href="/s/${esc(A.shop.slug)}">/s/${esc(A.shop.slug)}</a></p><div>${btn('logout', '', t('logout'))}</div></div>`}`;
+    ${api.noDeposit ? '' : `<p class="soft">${t('legal')}</p>`}<div><button class="go">${t('save')}</button></div></form>${api.split ? `<div class="ed"><p><a href="../">${t('publicLink')}</a></p>${api.demo ? '' : `<div>${btn('logout', '', t('logout'))}</div>`}</div>` : ''}${api.demo || api.split ? '' : `<div class="ed"><p>${t('publicLink')}：<a href="/s/${esc(A.shop.slug)}">/s/${esc(A.shop.slug)}</a></p><div>${btn('logout', '', t('logout'))}</div></div>`}`;
   const loginView = () => `<section><div class="wrap"><div class="mine steps"><form class="card" data-save="login"><h2>${t('login')}</h2>${field('l-e', t('email'), '', 'type="email" autocomplete="username" required')}${field('l-p', t('password'), '', 'type="password" autocomplete="current-password" required')}<button class="go">${t('login')}</button></form>
-    <form class="card" data-save="signup"><h2>${t('signup')}</h2>${field('g-n', t('shopName'), '', 'data-f="name" required maxlength="60"')}${field('g-s', t('slug'), '', 'data-f="slug" required pattern="[a-z0-9\\-]{3,40}"')}${field('g-e', t('email'), '', 'data-f="email" type="email" autocomplete="username" required')}${field('g-p', t('password'), '', 'data-f="password" type="password" minlength="10" autocomplete="new-password" required')}${field('g-i', t('invite'), '', 'data-f="invite" autocomplete="off"')}<button>${t('signup')}</button></form>${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}</div></div></section>`;
+    ${api.noSignup ? '' : `<form class="card" data-save="signup"><h2>${t('signup')}</h2>${field('g-n', t('shopName'), '', 'data-f="name" required maxlength="60"')}${field('g-s', t('slug'), '', 'data-f="slug" required pattern="[a-z0-9\\-]{3,40}"')}${field('g-e', t('email'), '', 'data-f="email" type="email" autocomplete="username" required')}${field('g-p', t('password'), '', 'data-f="password" type="password" minlength="10" autocomplete="new-password" required')}${field('g-i', t('invite'), '', 'data-f="invite" autocomplete="off"')}<button>${t('signup')}</button></form>`}${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}</div></div></section>`;
   const VIEWS = { schedule, staff: staffView, services: serviceView, styles: stylesView, shop: shopView };
   const adminView = () => (!A ? loginView() : `<div class="wrap admin"><div class="scroll menu" id="menu">${[['schedule', 'mSchedule'], ['staff', 'mStaff'], ['services', 'mServices'], ['styles', 'mStyles'], ['shop', 'mShop']].map(([k, l]) => btn('menu', k, t(l), '', on(S.menu === k))).join('')}${installBtn()}</div>${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}${VIEWS[S.menu]()}</div>`);
 
@@ -251,8 +251,16 @@ export async function start(api, saved) {
   await reload(); S.sel.day ||= addDays(now().day, 1); if (S.sel.day < now().day) S.sel.day = now().day;
   if (S.view === 'admin') await loadAdmin(); else await loadSlots();
   render(); fromHash();
-  const refresh = async () => { if (A && S.view === 'admin' && S.menu === 'schedule' && !dlg && !S.busy) { try { await loadAdmin(); render(); } catch { /* 下次再試 */ } } };
-  if (S.view === 'admin' && !api.demo) { setInterval(() => document.hidden || refresh(), 60000); document.addEventListener('visibilitychange', () => document.hidden || refresh()); }
-  api.watch?.(refresh);
+  // 其他裝置改了資料就重畫；正在打字、開著對話框或處理中時先不動
+  const refresh = async () => {
+    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName); if (dlg || S.busy || typing) return;
+    try {
+      if (S.view === 'admin') { if (!A || (S.menu !== 'schedule' && !api.live)) return; await loadAdmin(); }
+      else if (api.live && S.view === 'book') { await reload(); await loadSlots(); } else return;
+      render();
+    } catch { /* 下次再試 */ }
+  };
+  if (api.watch) api.watch(refresh);
+  else if (S.view === 'admin' && !api.demo) { setInterval(() => document.hidden || refresh(), 60000); document.addEventListener('visibilitychange', () => document.hidden || refresh()); }
   return () => ({ lang: S.lang, view: S.view, menu: S.menu, sel: S.sel, form: S.form, found: S.found });
 }

@@ -1,0 +1,131 @@
+// 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
+import * as fb from './fb.js?v=c74b0fcb';
+import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=c74b0fcb';
+import shopData from './shop-data.js?v=c74b0fcb';
+
+const err = code => Object.assign(new Error(code), { code });
+const same = e => (e.code && !/[/-]/.test(e.code) ? e : err({ 'permission-denied': 'state', 'auth/too-many-requests': 'rate', 'resource-exhausted': 'rate' }[e.code] || 'net'));
+const phoneOf = v => { let p = String(v || '').replace(/[\s()-]/g, ''); if (/^\+8869\d{8}$/.test(p)) p = `0${p.slice(4)}`; if (!/^\+?\d{8,15}$/.test(p)) throw err('phone'); return p; };
+const steps = (s, e) => Array.from({ length: Math.ceil((e - s) / STEP) }, (_, i) => s + i * STEP);
+const codeOf = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+const byId = o => Object.values(o || {}).sort((a, b) => a.id - b.id);
+
+export function makeFire(config) {
+  const app = fb.initializeApp(config), auth = fb.getAuth(app), db = fb.getFirestore(app);
+  const at = (c, id) => fb.doc(db, c, id);
+  const live = { shop: null, styles: [], bookings: [], from: null, address: '' }, listeners = new Set();
+  let timer, stopBookings, last = null, owner = null;
+  const changed = () => { clearTimeout(timer); timer = setTimeout(() => listeners.forEach(f => f()), 150); };
+  const ready = new Promise(ok => { const stop = fb.onAuthStateChanged(auth, () => { stop(); ok(); }); });
+  const first = (ref, use) => new Promise((ok, no) => fb.onSnapshot(ref, s => { use(s); ok(); changed(); }, no));
+  let shopReady;
+  const loadShop = () => (shopReady ||= Promise.all([
+    first(at('shop', 'main'), s => { live.shop = s.exists() ? s.data() : null; }),
+    first(fb.collection(db, 'styles'), s => { live.styles = s.docs.map(d => d.data()).sort((a, b) => a.id - b.id); }),
+  ]).catch(e => { shopReady = null; throw e; }));
+  const now = () => nowIn(live.shop.tz);
+  const isStaffUser = () => auth.currentUser && !auth.currentUser.isAnonymous;
+  const visitor = async () => { await ready; if (!auth.currentUser) await fb.signInAnonymously(auth); return auth.currentUser.uid; };
+  const pub = () => { const { services, staff, address, ...shop } = live.shop; return { shop: { ...shop, id: 1, address: '', deposit: 0 }, services: byId(services), staff: byId(staff), styles: live.styles }; };
+
+  /* 時段：days/{日期_美甲師} 只記「哪些半小時已被占用」，不含任何客人資料 */
+  const busyOf = d => (d.exists() ? d.data().busy : []);
+  async function free({ serviceId, staffId, day, shop }, minus) {
+    const sv = live.shop.services[serviceId], team = byId(live.shop.staff); if (!sv) return { slots: [], busy: [] };
+    const ids = team.filter(p => p.active && (!staffId || p.id === staffId)).map(p => p.id), busy = [];
+    await Promise.all(ids.map(async id => { const own = minus?.key === `${day}_${id}` ? minus.slots : []; busyOf(await fb.getDoc(at('days', `${day}_${id}`))).forEach(s => own.includes(s) || busy.push({ staff_id: id, day, s, e: s + STEP, status: 'confirmed' })); }));
+    return { busy, slots: slotsFor({ staff: team, bookings: busy, serviceId, staffId, duration: minutesOf(sv), day, now: now(), lead: shop ? 0 : live.shop.lead }) };
+  }
+  // 同一筆交易裡更新預約與占用時段，兩人同時按也只有一筆成功
+  async function commit(id, change) {
+    return fb.runTransaction(db, async tx => {
+      const ref = at('bookings', id), snap = await tx.get(ref), old = snap.exists() ? snap.data() : null, next = change(old);
+      const on = b => b && ['confirmed', 'arrived', 'done'].includes(b.status), was = on(old) ? old : null, will = on(next) ? next : null;
+      const keys = [...new Set([was?.key, will?.key].filter(Boolean))], docs = [];
+      if (!(was && will && was.key === will.key && was.slots.join() === will.slots.join())) for (const k of keys) docs.push([k, busyOf(await tx.get(at('days', k)))]);
+      for (const [k, busy] of docs) {
+        const base = busy.filter(s => !(was?.key === k && was.slots.includes(s))), add = will?.key === k ? will.slots : [];
+        if (add.some(s => base.includes(s))) throw err('slot_taken');
+        tx.set(at('days', k), { busy: [...base, ...add].sort((a, b) => a - b) }); tx.set(at('tickets', k), { id });
+      }
+      if (old) { const diff = Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(old[k]))); tx.update(ref, { ...diff, updated: fb.serverTimestamp() }); } else tx.set(ref, { ...next, created: fb.serverTimestamp(), updated: fb.serverTimestamp() });
+      return next;
+    });
+  }
+  const view = b => ({ ...b, id: b.no, deposit: 0, deposit_status: 'none' });
+  const idOf = (code, phone) => `${String(code).toUpperCase()}_${phoneOf(phone)}`;
+  async function withAddress(b) { // 地址只給有有效預約的客人；讀不到也不影響預約
+    if (!['confirmed', 'arrived'].includes(b.status)) return b;
+    try { const uid = await visitor(); if (!isStaffUser()) await fb.setDoc(at('visitors', uid), { booking: idOf(b.code, b.phone) }); const a = await fb.getDoc(at('private', 'info')); return { ...b, address: a.exists() ? a.data().address : '' }; } catch { return b; }
+  }
+  async function create(q, shop) {
+    const phone = phoneOf(q.phone), uid = await visitor(), sv = live.shop.services[q.serviceId], { slots, busy } = await free({ ...q, shop }), slot = slots.find(x => x.s === q.s);
+    if (!slot) throw err('slot_taken');
+    const staff_id = pickStaff(slot.staff, busy, q.day), e = q.s + Math.ceil(minutesOf(sv) / STEP) * STEP, code = codeOf();
+    return view(await commit(`${code}_${phone}`, old => { if (old) throw err('slot_taken'); return { no: Date.now(), code, phone, uid, name: q.name.slice(0, 60), note: (q.note || '').slice(0, 300), lang: q.lang === 'vi' ? 'vi' : 'zh', day: q.day, s: q.s, e, slots: steps(q.s, e), key: `${q.day}_${staff_id}`, staff_id, service_id: q.serviceId, style_id: q.styleId || null, price: sv.price, price_text: sv.price_text || '', status: 'confirmed' }; }));
+  }
+  async function moveTo(id, old, { day, s }, shop) {
+    const { slots } = await free({ serviceId: old.service_id, staffId: old.staff_id, day, shop }, old); if (!slots.some(x => x.s === s)) throw err('slot_taken');
+    await commit(id, b => { if (b?.status !== 'confirmed') throw err('state'); const e = s + b.slots.length * STEP; return { ...b, day, s, e, slots: steps(s, e), key: `${day}_${b.staff_id}` }; });
+  }
+  const read = async (code, phone) => { const d = await fb.getDoc(at('bookings', idOf(code, phone))); if (!d.exists()) throw err('not_found'); return d.data(); };
+  const mine = no => { const b = live.bookings.find(x => x.no === no); if (!b) throw err('state'); return [`${b.code}_${b.phone}`, b]; };
+
+  /* 店家端 */
+  async function asOwner() {
+    await ready; if (!isStaffUser()) return false;
+    const uid = auth.currentUser.uid; if (owner === uid) return true;
+    const o = await fb.getDoc(at('config', 'owner'));
+    if (!o.exists()) { // 第一個登入的帳號成為店主，並建立店家資料；之後不能再被認領
+      await fb.setDoc(at('config', 'owner'), { uid });
+      const map = l => Object.fromEntries(l.map(x => [x.id, x]));
+      const services = map(shopData.services.map(x => service({ name_vi: '', note: '', price_text: '', ...x })));
+      const { id, address, deposit, ...shop } = shopData.shop; await fb.setDoc(at('shop', 'main'), { ...shop, services, staff: map(shopData.staff.map(({ note, ...p }) => ({ name_vi: '', ...p }))) });
+    } else if (o.data().uid !== uid) { await fb.signOut(auth); throw err('login'); }
+    owner = uid; await first(at('private', 'info'), s => { live.address = s.exists() ? s.data().address : ''; }); return true;
+  }
+  const service = x => ({ ...x, n: Math.ceil(minutesOf(x) / STEP) }); // n = 占用幾個半小時，權限規則會用到
+  function follow(day) { // 只訂閱需要的日期範圍，翻到更早的月份才往前擴大
+    const from = [monthRange(day)[0], addDays(now().day, -45)].sort()[0]; if (live.from && live.from <= from) return Promise.resolve();
+    live.from = from; stopBookings?.();
+    return new Promise((ok, no) => { stopBookings = fb.onSnapshot(fb.query(fb.collection(db, 'bookings'), fb.where('day', '>=', from)), s => { live.bookings = s.docs.map(d => d.data()); ok(); changed(); }, e => { live.from = null; no(e); }); });
+  }
+  const shopRef = at('shop', 'main'), nextId = o => Math.max(0, ...Object.keys(o || {}).map(Number)) + 1;
+  async function save(k, o) {
+    if (k === 'shop') { const { name, tagline, tagline_vi, color, lead, address } = o; await fb.updateDoc(shopRef, { name, tagline, tagline_vi, color, lead }); return fb.setDoc(at('private', 'info'), { address: address || '' }); }
+    if (k === 'style') { if (o.image.length > 900000) throw err('bad'); const id = Date.now(); return fb.setDoc(at('styles', String(id)), { id, name: o.name, name_vi: o.name_vi || '', service_id: o.service_id, image: o.image }); }
+    const col = k === 'staff' ? 'staff' : 'services', all = live.shop[col], old = all[o.id], id = old ? o.id : nextId(all);
+    const base = k === 'staff' ? { name_vi: '', shifts: {}, off: [], service_ids: [] } : { name_vi: '', note: '', price_text: '', duration: null, price: 0 };
+    const item = { ...base, ...old, ...o, id }; if (k === 'service') { if (old && old.name !== o.name) item.name_vi = ''; Object.assign(item, service(item)); }
+    const patch = { [`${col}.${id}`]: item };
+    if (k === 'service' && !old) byId(live.shop.staff).filter(p => p.active).forEach(p => { patch[`staff.${p.id}.service_ids`] = fb.arrayUnion(id); }); // 新服務預設每位在職美甲師都能做
+    return fb.updateDoc(shopRef, patch);
+  }
+  async function remove(kind, id, force) {
+    if (kind === 'style') return fb.deleteDoc(at('styles', String(id)));
+    const open = live.bookings.filter(b => b[`${kind}_id`] === id && b.day >= now().day && ['confirmed', 'arrived'].includes(b.status));
+    if (open.length && (!force || open.some(b => b.status === 'arrived'))) throw err('has_bookings');
+    const col = kind === 'staff' ? 'staff' : 'services'; await fb.updateDoc(shopRef, { [`${col}.${id}.active`]: false });
+    for (const b of open) await commit(`${b.code}_${b.phone}`, x => ({ ...x, status: 'cancelled' }));
+    return fb.updateDoc(shopRef, { [`${col}.${id}.deleted`]: true });
+  }
+  const api = {
+    load: async () => { await loadShop(); if (!live.shop) { if (document.body.dataset.view === 'admin') return null; throw err('not_open'); } return pub(); },
+    slots: async q => (await free(q, q.skip && (last?.code === q.skip ? last : live.bookings.find(b => b.code === q.skip)))).slots,
+    book: async q => { const b = await create(q, false); last = b; return withAddress(b); }, pay: async b => b,
+    find: async (code, phone) => { last = await read(code, phone); return withAddress(view(last)); },
+    cancel: async (code, phone) => { const b = await commit(idOf(code, phone), x => { if (x?.status !== 'confirmed' || minutesUntil(x.day, x.s, now()) <= 0) throw err('state'); return { ...x, status: 'cancelled' }; }); return view(b); },
+    move: async (code, phone, q) => moveTo(idOf(code, phone), await read(code, phone), q, false),
+    admin: async day => {
+      if (!await asOwner()) return null; await loadShop(); await follow(day);
+      const [a, z] = monthRange(day), all = live.bookings.map(view).sort((x, y) => x.s - y.s), p = pub();
+      return { ...p, shop: { ...p.shop, address: live.address }, bookings: all.filter(b => b.day === day), month: all.filter(b => b.day >= a && b.day <= z), todo: [] };
+    },
+    login: async (email, password) => { await ready; try { await fb.signInWithEmailAndPassword(auth, email.trim(), password); } catch (e) { throw /too-many|network/.test(e.code) ? e : err('login'); } },
+    logout: async () => { stopBookings?.(); live.from = owner = null; live.bookings = []; await fb.signOut(auth); },
+    status: async (no, to) => { const [id] = mine(no); await commit(id, b => { if (!nextFor(b, now()).includes(to)) throw err('state'); return { ...b, status: to }; }); },
+    adminMove: async (no, q) => moveTo(...mine(no), q, true), adminBook: q => create(q, true), save, remove, deposit: async () => {}, hide: async () => {},
+  };
+  for (const k of Object.keys(api)) { const f = api[k]; api[k] = async (...a) => { try { return await f(...a); } catch (e) { if (!e.code || /[/-]/.test(e.code)) console.error(k, e.code, e.message); throw same(e); } }; }
+  return Object.assign(api, { split: true, live: true, noSignup: true, noDeposit: true, watch: f => listeners.add(f) });
+}

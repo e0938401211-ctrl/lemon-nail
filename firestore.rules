@@ -1,0 +1,113 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function hasPassword() { return signedIn() && request.auth.token.firebase.sign_in_provider == 'password'; }
+    function isOwner() {
+      return hasPassword()
+        && exists(/databases/$(db)/documents/config/owner)
+        && get(/databases/$(db)/documents/config/owner).data.uid == request.auth.uid;
+    }
+    function shop() { return get(/databases/$(db)/documents/shop/main).data; }
+    function live(status) { return status in ['confirmed', 'arrived', 'done']; }
+    // 台灣時間的日期與分鐘，換成實際時刻
+    function moment(day, minutes) {
+      return timestamp.date(int(day[0:4]), int(day[5:7]), int(day[8:10])) + duration.value(minutes, 'm') - duration.value(480, 'm');
+    }
+
+    // 店主：第一個用密碼登入的帳號，只能認領一次
+    match /config/owner {
+      allow get: if hasPassword();
+      allow create: if hasPassword() && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid;
+    }
+    match /shop/main { allow get: if true; allow write: if isOwner(); }
+    match /styles/{id} { allow read: if true; allow write: if isOwner(); }
+
+    // 地址：店主，或手上有有效預約的客人
+    match /visitors/{uid} {
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['booking'])
+        && get(/databases/$(db)/documents/bookings/$(request.resource.data.booking)).data.status in ['confirmed', 'arrived'];
+    }
+    match /private/info {
+      allow write: if isOwner();
+      allow get: if isOwner() || (signedIn()
+        && get(/databases/$(db)/documents/bookings/$(get(/databases/$(db)/documents/visitors/$(request.auth.uid)).data.booking)).data.status in ['confirmed', 'arrived']);
+    }
+
+    // 預約：文件名稱是「代碼_手機」，兩個都知道才讀得到；只有店主能列出全部
+    match /bookings/{id} {
+      function dayPath(key) { return /databases/$(db)/documents/days/$(key); }
+      function openSlot(b) {
+        let sh = shop();
+        let sv = sh.services[string(b.service_id)];
+        let p = sh.staff[string(b.staff_id)];
+        let date = timestamp.date(int(b.day[0:4]), int(b.day[5:7]), int(b.day[8:10]));
+        let shift = p.shifts[string(date.dayOfWeek() % 7)];
+        return b.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && date.day() == int(b.day[8:10])
+          && b.key == b.day + '_' + string(b.staff_id)
+          && p.active && b.service_id in p.service_ids && !(b.day in p.off)
+          && b.s is int && b.s % 30 == 0 && b.s >= shift[0] && b.e <= shift[1]
+          && b.e == b.s + b.slots.size() * 30
+          && b.slots == [b.s, b.s+30, b.s+60, b.s+90, b.s+120, b.s+150, b.s+180, b.s+210, b.s+240, b.s+270, b.s+300, b.s+330, b.s+360, b.s+390, b.s+420, b.s+450][0:b.slots.size()]
+          && moment(b.day, b.s) > request.time + duration.value(sh.lead - 5, 'm')
+          && moment(b.day, b.s) < request.time + duration.value(92, 'd');
+      }
+      // 寫入前時段是空的（自己原本占的不算），寫入後已被占用
+      function reserved(b, own) {
+        return (!exists(dayPath(b.key)) || !get(dayPath(b.key)).data.busy.toSet().difference(own).hasAny(b.slots))
+          && getAfter(dayPath(b.key)).data.busy.hasAll(b.slots);
+      }
+      function newBooking(b) {
+        let sv = shop().services[string(b.service_id)];
+        return b.keys().hasOnly(['no','code','phone','uid','name','note','lang','day','s','e','slots','key','staff_id','service_id','style_id','price','price_text','status','created','updated'])
+          && id == b.code + '_' + b.phone && b.code.matches('^[A-Z2-9]{6}$') && b.phone.matches('^[+]?[0-9]{8,15}$')
+          && b.name is string && b.name.size() > 0 && b.name.size() <= 60
+          && b.note is string && b.note.size() <= 300 && b.lang in ['zh', 'vi']
+          && b.no is int && (b.style_id == null || b.style_id is int)
+          && b.uid == request.auth.uid && b.status == 'confirmed'
+          && b.created == request.time && b.updated == request.time
+          && sv.active && b.slots.size() == sv.n && b.price == sv.price && b.price_text == sv.price_text;
+      }
+      function changedOnly(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
+      function stillOpen() { return resource.data.status == 'confirmed' && moment(resource.data.day, resource.data.s) > request.time; }
+
+      allow get: if true;
+      allow list: if isOwner();
+      allow create: if isOwner() || (signedIn() && newBooking(request.resource.data) && openSlot(request.resource.data) && reserved(request.resource.data, [].toSet()));
+      allow update: if isOwner()
+        || (signedIn() && stillOpen() && request.resource.data.updated == request.time && (
+          (changedOnly(['status', 'updated']) && request.resource.data.status == 'cancelled'
+            && !getAfter(dayPath(resource.data.key)).data.busy.hasAny(resource.data.slots))
+          || (changedOnly(['day', 's', 'e', 'slots', 'key', 'updated'])
+            && request.resource.data.slots.size() == resource.data.slots.size()
+            && openSlot(request.resource.data)
+            && reserved(request.resource.data, resource.data.key == request.resource.data.key ? resource.data.slots.toSet() : [].toSet()))
+        ));
+    }
+
+    // 占用時段：任何人可看（沒有客人資料），只能配合一筆合格的預約增減
+    match /days/{key} {
+      function bookingPath() { return /databases/$(db)/documents/bookings/$(getAfter(/databases/$(db)/documents/tickets/$(key)).data.id); }
+      function slotsIn(b) { return live(b.status) && b.key == key ? b.slots.toSet() : [].toSet(); }
+      function follows(before, after, old, now) {
+        let base = old.difference(before);
+        return base.intersection(after).size() == 0
+          && now.difference(base.union(after)).size() == 0
+          && base.union(after).difference(now).size() == 0;
+      }
+      allow read: if true;
+      allow create, update: if isOwner() || (signedIn()
+        && request.resource.data.keys().hasOnly(['busy'])
+        && request.resource.data.busy is list
+        && request.resource.data.busy.size() == request.resource.data.busy.toSet().size()
+        && follows(
+          exists(bookingPath()) ? slotsIn(get(bookingPath()).data) : [].toSet(),
+          slotsIn(getAfter(bookingPath()).data),
+          resource == null ? [].toSet() : resource.data.busy.toSet(),
+          request.resource.data.busy.toSet()));
+    }
+    match /tickets/{key} { allow create, update: if signedIn() && request.resource.data.keys().hasOnly(['id']) && request.resource.data.id is string; }
+  }
+}
