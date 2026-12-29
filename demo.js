@@ -1,7 +1,7 @@
 // 客人頁與店家後台共用。資料只存在同一個瀏覽器，不會自動重置
-import { start } from './app.js?v=961a959b';
-import { makeMock } from './mock.js?v=961a959b';
-import { nowIn } from './core.js?v=961a959b';
+import { start } from './app.js?v=6910e081';
+import { makeMock } from './mock.js?v=6910e081';
+import { nowIn } from './core.js?v=6910e081';
 const KEY = 'lemon-demo', today = nowIn('Asia/Taipei').day;
 let memory; // 瀏覽器不允許儲存時，改放記憶體
 const read = () => { try { memory = JSON.parse(localStorage.getItem(KEY)) || memory; } catch { /* 用記憶體 */ } return memory?.db; };

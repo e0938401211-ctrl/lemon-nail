@@ -1,5 +1,5 @@
 // 示範資料，只存在這個頁面的記憶體裡
-import { slotsFor, pickStaff, depositAfter, nowIn, addDays, weekday, nextFor, minutesUntil, minutesOf } from './core.js?v=961a959b';
+import { slotsFor, pickStaff, depositAfter, nowIn, addDays, weekday, nextFor, minutesUntil, minutesOf } from './core.js?v=6910e081';
 const err = code => Object.assign(new Error(code), { code });
 const copy = x => JSON.parse(JSON.stringify(x));
 const week = (days, a, b) => Object.fromEntries(days.map(d => [d, [a, b]]));
@@ -60,7 +60,8 @@ export function makeMock(saved) {
       if (kind !== 'style') {
         const open = db.bookings.filter(b => b[`${kind}_id`] === id && b.day >= now().day && ['pending', 'confirmed', 'arrived'].includes(b.status));
         if (open.length && (!force || open.some(b => b.status === 'arrived'))) throw err('has_bookings');
-        open.forEach(b => change(b, 'cancelled', 'shop'));
+        db.bookings = db.bookings.filter(b => !(open.includes(b) && b.code.startsWith('DEMO'))); // 內建的假預約直接移除，不列入待退訂金
+        open.filter(b => !b.code.startsWith('DEMO')).forEach(b => change(b, 'cancelled', 'shop'));
         Object.assign(db[kind === 'staff' ? 'staff' : 'services'].find(x => x.id === id), { active: false, deleted: true }); return;
       }
       db.styles = db.styles.filter(x => x.id !== id); db.bookings.forEach(b => { if (b.style_id === id) b.style_id = null; }); },
