@@ -11,16 +11,4 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=Huninn&family=Noto+Sans+TC:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="style.css"></head>
 <body><div id="app"></div><dialog id="dlg"></dialog><div id="toast" role="status"></div>
-<script type="module">
-import { start } from './app.js';
-import { makeMock } from './mock.js';
-import { nowIn } from './core.js';
-// 示範資料只存在這支手機的瀏覽器，隔天自動重置
-const KEY = 'lemon-demo', today = nowIn('Asia/Taipei').day;
-let old; try { old = JSON.parse(localStorage.getItem(KEY)); } catch { /* 沒有舊資料 */ }
-const api = makeMock(old?.today === today ? old.db : undefined); api.installable = true;
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ today, db: api.dump() })); } catch { /* 無法儲存時仍可操作 */ } };
-addEventListener('pagehide', save); document.addEventListener('visibilitychange', save);
-start(api);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-</script></body></html>
+<script type="module" src="demo.js"></script></body></html>

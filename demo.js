@@ -1,0 +1,14 @@
+// 客人頁與店家後台共用。示範資料只存在同一個瀏覽器，隔天自動重置
+import { start } from './app.js';
+import { makeMock } from './mock.js';
+import { nowIn } from './core.js';
+const KEY = 'lemon-demo', today = nowIn('Asia/Taipei').day;
+let memory; // 瀏覽器不允許儲存時，改放記憶體
+const read = () => { try { memory = JSON.parse(localStorage.getItem(KEY)) || memory; } catch { /* 用記憶體 */ } return memory?.today === today ? memory.db : undefined; };
+const write = db => { memory = { today, db }; try { localStorage.setItem(KEY, JSON.stringify(memory)); } catch { /* 用記憶體 */ } };
+const base = makeMock(read()); write(base.dump());
+const api = { demo: true, installable: true, split: true, watch: fn => addEventListener('storage', e => { if (e.key === KEY) fn(); }) };
+// 每次都先讀最新資料再執行，兩個分頁同時開著也會一致
+for (const k of Object.keys(base)) if (!['demo', 'dump'].includes(k)) api[k] = async (...a) => { const m = makeMock(read()), r = await m[k](...a); write(m.dump()); return r; };
+start(api, { view: document.body.dataset.view || 'book' });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('./sw.js', import.meta.url)).catch(() => {});

@@ -85,7 +85,7 @@ export async function start(api, saved) {
     <div class="styles">${A.styles.map((x, i) => `<div class="card" style="padding:0 0 12px;overflow:hidden"><div class="st"><div class="pic" style="--tint:${TINT[i % 4]}">${pic(x)}</div><span>${esc(t.nm(x))}<small>${esc(t.nm(svc(x.service_id)))}</small></span></div><div style="padding-inline:14px">${btn('delStyle', x.id, t('del'), 'warn')}</div></div>`).join('')}</div>`;
   const shopView = () => `<form class="ed" data-save="shop"><div class="form">${field('sh-n', t('shopName'), A.shop.name, 'data-f="name" required maxlength="60"')}${field('sh-a', t('address'), A.shop.address, 'data-f="address" maxlength="120"')}${field('sh-t', t('tagline'), A.shop.tagline, 'data-f="tagline" maxlength="120"')}${field('sh-u', t('taglineVi'), A.shop.tagline_vi, 'data-f="tagline_vi" maxlength="160"')}${field('sh-d', t('depAmt'), A.shop.deposit, 'data-f="deposit" type="number" min="0" max="10000" required')}${field('sh-h', t('freeH'), A.shop.free_hours, 'data-f="free_hours" type="number" min="0" max="168" required')}${field('sh-l', t('leadM'), A.shop.lead, 'data-f="lead" type="number" min="0" max="10080" step="30" required')}</div>
     <div><h3 style="margin-bottom:8px">${t('color')}</h3><div class="row">${COLORS.map(c => btn('color', c, '', 'sw', `${on(A.shop.color === c)} aria-label="${c}" style="background:${c}"`)).join('')}</div></div>
-    <p class="soft">${t('legal')}</p><div><button class="go">${t('save')}</button></div></form>${api.demo ? '' : `<div class="ed"><p>${t('publicLink')}：<a href="/s/${esc(A.shop.slug)}">/s/${esc(A.shop.slug)}</a></p><div>${btn('logout', '', t('logout'))}</div></div>`}`;
+    <p class="soft">${t('legal')}</p><div><button class="go">${t('save')}</button></div></form>${api.split ? `<div class="ed"><p><a href="../">${t('publicLink')}</a></p></div>` : ''}${api.demo ? '' : `<div class="ed"><p>${t('publicLink')}：<a href="/s/${esc(A.shop.slug)}">/s/${esc(A.shop.slug)}</a></p><div>${btn('logout', '', t('logout'))}</div></div>`}`;
   const loginView = () => `<section><div class="wrap"><div class="mine steps"><form class="card" data-save="login"><h2>${t('login')}</h2>${field('l-e', t('email'), '', 'type="email" autocomplete="username" required')}${field('l-p', t('password'), '', 'type="password" autocomplete="current-password" required')}<button class="go">${t('login')}</button></form>
     <form class="card" data-save="signup"><h2>${t('signup')}</h2>${field('g-n', t('shopName'), '', 'data-f="name" required maxlength="60"')}${field('g-s', t('slug'), '', 'data-f="slug" required pattern="[a-z0-9\\-]{3,40}"')}${field('g-e', t('email'), '', 'data-f="email" type="email" autocomplete="username" required')}${field('g-p', t('password'), '', 'data-f="password" type="password" minlength="10" autocomplete="new-password" required')}${field('g-i', t('invite'), '', 'data-f="invite" autocomplete="off"')}<button>${t('signup')}</button></form>${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}</div></div></section>`;
   const VIEWS = { schedule, staff: staffView, services: serviceView, styles: stylesView, shop: shopView };
@@ -125,7 +125,7 @@ export async function start(api, saved) {
     t = makeT(S.lang); document.documentElement.lang = S.lang === 'vi' ? 'vi' : 'zh-Hant';
     const cur = (A && S.view === 'admin' ? A.shop : shop) || {}; if (cur.color) document.documentElement.style.setProperty('--brand', cur.color);
     const keep = document.activeElement?.dataset?.a && [document.activeElement.dataset.a, document.activeElement.dataset.v], sx = [...document.querySelectorAll('#app .scroll')].map(e => [e.id, e.scrollLeft]);
-    const tabs = api.demo ? ['book', 'mine', 'admin'] : S.view === 'admin' ? [] : ['book', 'mine'];
+    const tabs = api.demo && !api.split ? ['book', 'mine', 'admin'] : S.view === 'admin' ? [] : ['book', 'mine'];
     $('#app').innerHTML = `${api.installable ? `<p class="demo">${t('demoBar')}</p>` : ''}<header class="top"><div class="wrap"><b>${esc(cur.name || '美甲預約')}</b><nav>${tabs.map(v => btn('view', v, t({ book: 'tabBook', mine: 'tabMine', admin: 'tabAdmin' }[v]), '', S.view === v ? 'aria-current="page"' : '')).join('')}</nav>${btn('lang', S.lang === 'vi' ? 'zh' : 'vi', S.lang === 'vi' ? '中文' : 'Tiếng Việt')}</div></header>
       <main>${{ book: bookView, mine: mineView, admin: adminView }[S.view]()}</main>${S.view === 'admin' ? '' : `<footer><div class="wrap row sp"><span>${esc(cur.name)}${cur.address ? ` · ${esc(cur.address)}` : ''}</span>${api.demo ? `<span>${t('sample')}</span>` : ''}${installBtn()}</div></footer>`}`;
     sx.forEach(([id, x]) => id && document.getElementById(id)?.scrollTo(x, 0));
@@ -198,12 +198,14 @@ export async function start(api, saved) {
   document.addEventListener('submit', e => { if (e.target.dataset.save) { e.preventDefault(); run('saveForm', e.target); } });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && /^q-/.test(e.target.id)) run('find'); });
   $('#dlg').addEventListener('close', () => { dlg = null; });
-  const fromHash = () => { const v = location.hash.slice(1); if (['book', 'mine', ...(api.demo ? ['admin'] : [])].includes(v) && v !== S.view) run('view', v); };
+  const fromHash = () => { const v = location.hash.slice(1); if (['book', 'mine', ...(api.demo && !api.split ? ['admin'] : [])].includes(v) && v !== S.view) run('view', v); };
   addEventListener('hashchange', fromHash);
 
   await reload(); S.sel.day ||= addDays(now().day, 1); if (S.sel.day < now().day) S.sel.day = now().day;
   if (S.view === 'admin') await loadAdmin(); else await loadSlots();
   render(); fromHash();
-  if (S.view === 'admin' && !api.demo) setInterval(async () => { if (A && S.menu === 'schedule' && !dlg && !S.busy) { try { await loadAdmin(); render(); } catch { /* 下次再試 */ } } }, 30000);
+  const refresh = async () => { if (A && S.view === 'admin' && S.menu === 'schedule' && !dlg && !S.busy) { try { await loadAdmin(); render(); } catch { /* 下次再試 */ } } };
+  if (S.view === 'admin' && !api.demo) setInterval(refresh, 30000);
+  api.watch?.(refresh);
   return () => ({ lang: S.lang, view: S.view, menu: S.menu, sel: S.sel, form: S.form, found: S.found });
 }
