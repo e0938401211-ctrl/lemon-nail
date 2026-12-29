@@ -1,7 +1,7 @@
 // 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
-import * as fb from './fb.js?v=65fc79ad';
-import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=65fc79ad';
-import shopData from './shop-data.js?v=65fc79ad';
+import * as fb from './fb.js?v=4bc605c4';
+import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=4bc605c4';
+import shopData from './shop-data.js?v=4bc605c4';
 
 // 後台只輸入密碼，帳號固定是這個（不是真的信箱）；firestore.rules 也用它認店主
 const OWNER = 'owner@lemon-nail.firebaseapp.com';
@@ -96,7 +96,7 @@ export function makeFire(config) {
   const shopRef = at('shop', 'main'), nextId = o => Math.max(0, ...Object.keys(o || {}).map(Number)) + 1;
   async function save(k, o) {
     if (k === 'shop') { const { name, tagline, tagline_vi, color, lead, address } = o; await fb.updateDoc(shopRef, { name, tagline, tagline_vi, color, lead }); return fb.setDoc(at('private', 'info'), { address: address || '' }); }
-    if (k === 'style') { if (o.image.length > 900000) throw err('bad'); const id = Date.now(); return fb.setDoc(at('styles', String(id)), { id, name: o.name, name_vi: o.name_vi || '', service_id: o.service_id, image: o.image }); }
+    if (k === 'style') { if (o.image.length > 900000) throw err('bad'); const id = Date.now(); return fb.setDoc(at('styles', String(id)), { id, url: o.url || '', image: o.image }); }
     const col = k === 'staff' ? 'staff' : 'services', all = live.shop[col], old = all[o.id], id = old ? o.id : nextId(all);
     const base = k === 'staff' ? { name_vi: '', shifts: {}, off: [], service_ids: [] } : { name_vi: '', note: '', price_text: '', duration: null, price: 0 };
     const item = { ...base, ...old, ...o, id }; if (k === 'service') { if (old && old.name !== o.name) item.name_vi = ''; Object.assign(item, service(item)); }
