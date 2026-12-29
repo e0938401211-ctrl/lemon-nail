@@ -1,7 +1,7 @@
 // 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
-import * as fb from './fb.js?v=5faedb36';
-import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=5faedb36';
-import shopData from './shop-data.js?v=5faedb36';
+import * as fb from './fb.js?v=c3263c50';
+import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=c3263c50';
+import shopData from './shop-data.js?v=c3263c50';
 
 const err = code => Object.assign(new Error(code), { code });
 const same = e => (e.code && !/[/-]/.test(e.code) ? e : err({ 'permission-denied': 'state', 'auth/too-many-requests': 'rate', 'resource-exhausted': 'rate' }[e.code] || 'net'));

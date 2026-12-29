@@ -1,6 +1,6 @@
-import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=5faedb36';
-import { makeT } from './i18n.js?v=5faedb36';
-import { nailSet, heroArt } from './art.js?v=5faedb36';
+import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=c3263c50';
+import { makeT } from './i18n.js?v=c3263c50';
+import { nailSet, heroArt } from './art.js?v=c3263c50';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -113,7 +113,7 @@ export async function start(api, saved) {
   const shopView = () => `${api.exportData ? `<div class="todo"><b>${t('expTitle')}</b><p>${t('expTip')}</p><div>${btn('exportData', '', t('expBtn'), 'go')}</div></div>` : ''}<form class="ed" data-save="shop"><div class="form">${field('sh-n', t('shopName'), A.shop.name, 'data-f="name" required maxlength="60"')}${field('sh-a', t(api.demo ? 'address' : 'addressIn'), A.shop.address, 'data-f="address" maxlength="120"')}${field('sh-t', t('tagline'), A.shop.tagline, 'data-f="tagline" maxlength="120"')}${field('sh-u', t('taglineVi'), A.shop.tagline_vi, 'data-f="tagline_vi" maxlength="160"')}${api.noDeposit ? '' : `${field('sh-d', t('depAmt'), A.shop.deposit, 'data-f="deposit" type="number" min="0" max="10000" required')}${field('sh-h', t('freeH'), A.shop.free_hours, 'data-f="free_hours" type="number" min="0" max="168" required')}`}${field('sh-l', t('leadM'), A.shop.lead, 'data-f="lead" type="number" min="0" max="10080" step="30" required')}</div>
     <div><h3 style="margin-bottom:8px">${t('color')}</h3><div class="row">${COLORS.map(c => btn('color', c, '', 'sw', `${on(A.shop.color === c)} aria-label="${c}" style="background:${c}"`)).join('')}</div></div>
     ${api.noDeposit ? '' : `<p class="soft">${t('legal')}</p>`}<div><button class="go">${t('save')}</button></div></form>${api.split ? `<div class="ed"><p><a href="../">${t('publicLink')}</a></p>${api.demo ? '' : `<div>${btn('logout', '', t('logout'))}</div>`}</div>` : ''}${api.demo || api.split ? '' : `<div class="ed"><p>${t('publicLink')}：<a href="/s/${esc(A.shop.slug)}">/s/${esc(A.shop.slug)}</a></p><div>${btn('logout', '', t('logout'))}</div></div>`}`;
-  const loginView = () => `<section><div class="wrap"><div class="mine steps"><form class="card" data-save="login"><h2>${t('login')}</h2>${field('l-e', t('email'), '', 'type="email" autocomplete="username" required')}${field('l-p', t('password'), '', 'type="password" autocomplete="current-password" required')}<button class="go">${t('login')}</button></form>
+  const loginView = () => `<section><div class="wrap"><div class="mine steps"><form class="card" data-save="login"><h2>${t('login')}</h2>${api.passwordOnly ? '' : field('l-e', t('email'), '', 'type="email" autocomplete="username" required')}${field('l-p', t('password'), '', 'type="password" autocomplete="current-password" required')}<button class="go">${t('login')}</button></form>
     ${api.noSignup ? '' : `<form class="card" data-save="signup"><h2>${t('signup')}</h2>${field('g-n', t('shopName'), '', 'data-f="name" required maxlength="60"')}${field('g-s', t('slug'), '', 'data-f="slug" required pattern="[a-z0-9\\-]{3,40}"')}${field('g-e', t('email'), '', 'data-f="email" type="email" autocomplete="username" required')}${field('g-p', t('password'), '', 'data-f="password" type="password" minlength="10" autocomplete="new-password" required')}${field('g-i', t('invite'), '', 'data-f="invite" autocomplete="off"')}<button>${t('signup')}</button></form>`}${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}</div></div></section>`;
   const VIEWS = { schedule, staff: staffView, services: serviceView, styles: stylesView, shop: shopView };
   const adminView = () => (!A ? loginView() : `<div class="wrap admin"><div class="scroll menu" id="menu">${[['schedule', 'mSchedule'], ['staff', 'mStaff'], ['services', 'mServices'], ['styles', 'mStyles'], ['shop', 'mShop']].map(([k, l]) => btn('menu', k, t(l), '', on(S.menu === k))).join('')}${installBtn()}</div>${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}${VIEWS[S.menu]()}</div>`);
@@ -226,7 +226,7 @@ export async function start(api, saved) {
   ACT.saveForm = async f => {
     const o = {}; f.querySelectorAll('[data-f]').forEach(e => { o[e.dataset.f] = e.type === 'checkbox' ? e.checked : NUM.includes(e.dataset.f) ? +e.value : e.value.trim(); });
     const k = f.dataset.save; if (f.dataset.id) o.id = +f.dataset.id;
-    if (k === 'login') { await api.login(f.querySelector('#l-e').value, f.querySelector('#l-p').value); S.err = ''; return loadAdmin(); }
+    if (k === 'login') { await api.login(f.querySelector('#l-e')?.value, f.querySelector('#l-p').value); S.err = ''; return loadAdmin(); }
     if (k === 'signup') { await api.signup(o); S.err = ''; S.menu = 'shop'; return loadAdmin(); }
     if (k === 'service') { o.duration ||= null; Object.assign(o, parsePrice(o.price)); if (o.price > 100000) throw fail('bad'); }
     if (k === 'shop') o.color = A.shop.color;
