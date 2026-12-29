@@ -33,6 +33,7 @@ const D = {
   clearBtn: ['清空所有預約', 'Xóa toàn bộ lịch hẹn'], clearAsk: ['確定要清空所有預約嗎？', 'Bạn chắc chắn muốn xóa toàn bộ lịch hẹn?'], clearTip: ['每一天的預約和訂金紀錄都會刪掉，無法復原。美甲師、服務、作品和店家設定會保留。', 'Lịch hẹn và tiền cọc của mọi ngày sẽ bị xóa, không thể khôi phục. Thợ, dịch vụ, mẫu và cài đặt được giữ lại.'],
   forceAsk: ['「{x}」還有未完成的預約', '“{x}” vẫn còn lịch hẹn chưa hoàn thành'], forceTip: ['可以把這些預約全部取消再刪除。已付的訂金會列入待退款，系統不會自動通知客人，請自行聯絡。', 'Bạn có thể hủy tất cả lịch này rồi xóa. Tiền cọc đã trả sẽ vào danh sách cần hoàn. Hệ thống không tự báo cho khách, vui lòng tự liên hệ.'], forceBtn: ['取消預約並刪除', 'Hủy lịch và xóa'],
   e_has_bookings: ['有客人正在服務中，完成後才能刪除。', 'Đang có khách được phục vụ. Vui lòng hoàn thành trước khi xóa.'],
+  thisM: ['本月', 'Tháng này'], wholeM: ['看整個月', 'Xem cả tháng'],
   ym: ['{y} 年 {m} 月', 'Tháng {m}/{y}'], prevM: ['上個月', 'Tháng trước'], nextM: ['下個月', 'Tháng sau'],
   demoBar: ['示範版：預約不會送到店家，也不會扣款。', 'Bản dùng thử: lịch hẹn không gửi đến tiệm và không trừ tiền.'],
   sample: ['店家、美甲師、價格與預約皆為示範資料。', 'Tiệm, thợ, giá và lịch hẹn đều là dữ liệu mẫu.'],

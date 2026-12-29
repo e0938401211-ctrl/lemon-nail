@@ -50,6 +50,12 @@ section{padding-block:clamp(28px,4vw,52px)}section>.wrap>p{margin:6px 0 16px;col
 .big{font:700 34px/1 "Be Vietnam Pro",monospace;letter-spacing:.08em}
 dialog{border:0;border-radius:20px;background:var(--bg);color:var(--ink);padding:24px;width:min(480px,calc(100vw - 24px));max-height:88vh;overflow:auto}dialog::backdrop{background:#0b1510a8}dialog>div{display:grid;gap:16px}dialog dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px}
 .admin{padding-block:20px 60px}.admin .menu{margin-bottom:14px}
+.mcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--line);gap:1px}.mcal>span{background:var(--panel);text-align:center;padding:8px 0;font-weight:600}
+.mc{border:0;border-radius:0;min-height:118px;padding:8px;display:flex;flex-direction:column;align-items:stretch;gap:3px;text-align:start;position:relative}.mc:hover{background:var(--panel)}.mc:focus-visible{outline-offset:-3px}.mc>b{font-size:17px}.mc.out{background:var(--panel)}.mc.out>b{font-size:14px;font-weight:400;color:var(--soft)}.mc.today>b{align-self:start;background:var(--go);color:var(--ongo);border-radius:99px;padding:0 9px}
+.mc.past{min-height:48px}.mc.past>b{color:var(--soft);font-weight:400}
+.mc em{position:absolute;top:8px;right:8px;font-style:normal;font-size:13px;font-weight:600;background:var(--hot);color:var(--bg);border-radius:99px;min-width:22px;text-align:center;padding:0 6px}.mc small{font-size:13px;color:var(--soft)}
+.mc i{font-style:normal;font-size:13px;line-height:1.5;padding:0 6px;border-radius:6px;background:var(--brand);color:#1d3326;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mc i.done{background:#cfe0d1}.mc i.arrived{background:#f7a8c0}.mc i.pending{background:#f3ecd0}
+@media(max-width:700px){.mc{min-height:66px;padding:5px;align-items:center;gap:2px}.mc i,.mc .more{display:none}.mc em{position:static}.mc.today>b{align-self:center}}
 .cal{display:grid;grid-template-columns:46px repeat(var(--n),minmax(0,1fr));border-top:1.5px solid var(--line)}
 .cal .hd{padding:10px 6px;font-weight:600;text-align:center;border-bottom:1.5px solid var(--line)}
 .lane{position:relative;border-left:1.5px solid var(--line);height:calc(var(--h)*1px);background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px 72px)}

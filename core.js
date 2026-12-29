@@ -18,6 +18,9 @@ export function nowIn(tz, at = new Date()) {
 export const minutesUntil = (day, s, now) =>
   (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${now.day}T00:00:00Z`)) / 60000 + s - now.min;
 
+// 月曆畫面會用到的日期範圍（固定六週）
+export const monthRange = day => { const first = `${day.slice(0, 7)}-01`, start = addDays(first, -weekday(first)); return [start, addDays(start, 41)]; };
+
 export const STEP = 30;            // 每 30 分鐘一個可預約起點
 export const HOLD_MINUTES = 15;    // 訂金未付時，時段保留多久
 export const DEFAULT_MINUTES = 120; // 服務沒填時間時，先保留多久

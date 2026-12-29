@@ -1,6 +1,6 @@
-import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=6910e081';
-import { makeT } from './i18n.js?v=6910e081';
-import { nailSet, heroArt } from './art.js?v=6910e081';
+import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=b0c694a5';
+import { makeT } from './i18n.js?v=b0c694a5';
+import { nailSet, heroArt } from './art.js?v=b0c694a5';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -69,19 +69,34 @@ export async function start(api, saved) {
 
   /* ---------- 店家端 ---------- */
   const PX = 1.2; // 每分鐘幾個像素（72px = 1 小時）
-  function schedule() {
+  const todoBox = () => `${A.todo.length ? `<div class="todo"><div class="row sp"><b>${t('todo')}（${A.todo.length}）</b>${btn('hideAsk', '', t('delAll'), 'warn')}</div><div class="list">${A.todo.map(b => `<div class="row sp"><span>${esc(b.name)} · ${dayText(b.day)} · ${nt(b.deposit)} · ${t('d_' + b.deposit_status)}</span><span class="row">${b.deposit_status === 'refund_due' ? btn('dep', `${b.id}:refunded`, t('markRefunded')) : btn('dep', `${b.id}:used`, t('markUsed')) + btn('dep', `${b.id}:refund_due`, t('toRefund'))}${btn('hideAsk', b.id, t('delete'), 'warn')}</span></div>`).join('')}</div></div>` : ''}`;
+  const clearBox = () => `${api.clear ? `<div style="margin-top:20px">${btn('clearAsk', '', t('clearBtn'), 'warn')}</div>` : ''}`;
+  const kpi = live => `<div class="row kpi"><span><b>${live.length}</b>${t('booked')}</span><span><b>${nt(live.reduce((x, b) => x + b.price, 0))}</b>${t('expected')}</span>${btn('walkOpen', '', t('addWalk'), 'go')}</div>`;
+  const schedule = () => (S.sched === 'day' ? daySchedule() : monthSchedule());
+  function monthSchedule() {
+    const m = A.day.slice(0, 7), first = `${m}-01`, start = addDays(first, -weekday(first)), today = now().day, team = A.staff.filter(p => p.active);
+    const go = n => { const d = `${addDays(first, n < 0 ? -1 : 31).slice(0, 7)}-01`; return d.slice(0, 7) === today.slice(0, 7) ? today : d; };
+    const cells = Array.from({ length: 42 }, (_, k) => addDays(start, k)), weeks = cells[35].slice(0, 7) === m ? 42 : 35; // 用不到第六週就不畫
+    const live = A.month.filter(b => LIVE.includes(b.status));
+    return `<div class="row sp" style="margin-bottom:14px"><div class="row">${btn('aday', go(-1), '←', '', `aria-label="${t('prevM')}"`)}<h2>${t('ym', { y: m.slice(0, 4), m: +m.slice(5) })}</h2>${btn('aday', go(1), '→', '', `aria-label="${t('nextM')}"`)}${m === today.slice(0, 7) ? '' : btn('aday', today, t('thisM'))}</div>${kpi(live.filter(b => b.day.slice(0, 7) === m))}</div>
+      <div class="mcal">${[0, 1, 2, 3, 4, 5, 6].map(d => `<span>${t.wd(d)}</span>`).join('')}${cells.slice(0, weeks).map(d => {
+        const list = live.filter(b => b.day === d), off = !team.some(p => p.shifts[weekday(d)] && !p.off.includes(d));
+        return btn('openDay', d, `<b>${d.slice(0, 7) === m ? +d.slice(8) : dayText(d).replace(/（.*|^\S+ /, '')}</b>${list.length ? `<em>${list.length}</em>` : off ? `<small>${t('dayoff')}</small>` : ''}${list.slice(0, 3).map(b => `<i class="${b.status}">${hm(b.s)} ${esc(b.name)}</i>`).join('')}${list.length > 3 ? `<small class="more">+${list.length - 3}</small>` : ''}`, `mc${d.slice(0, 7) === m ? '' : ' out'}${d === today ? ' today' : d < today && !list.length ? ' past' : ''}`, `aria-label="${dayText(d)}，${list.length} ${t('booked')}"`);
+      }).join('')}</div><div style="margin-top:20px">${todoBox()}</div>${clearBox()}`;
+  }
+  function daySchedule() {
     const list = A.bookings, team = A.staff.filter(p => p.active || list.some(b => b.staff_id === p.id)), wd = weekday(A.day), n = now();
     const shifts = team.map(p => (p.off.includes(A.day) ? null : p.shifts[wd])), open = shifts.filter(Boolean);
     const lo = Math.min(...open.map(x => x[0]), ...list.map(b => b.s), 660), hi = Math.max(...open.map(x => x[1]), ...list.map(b => b.e), 1080);
     const from = Math.floor(lo / 60) * 60, to = Math.ceil(hi / 60) * 60, y = m => (m - from) * PX, live = list.filter(b => LIVE.includes(b.status));
     const block = (a, b, label = '') => (b > a ? `<div class="closed" style="top:${y(a)}px;height:${(b - a) * PX}px">${label}</div>` : '');
-    return `<div class="row sp" style="margin-bottom:14px"><div class="row">${btn('aday', addDays(A.day, -1), '←', '', 'aria-label="−1"')}<h2>${dayText(A.day)}</h2>${btn('aday', addDays(A.day, 1), '→', '', 'aria-label="+1"')}${A.day === n.day ? '' : btn('aday', n.day, t('today'))}</div>
-      <div class="row kpi"><span><b>${live.length}</b>${t('booked')}</span><span><b>${nt(live.reduce((x, b) => x + b.price, 0))}</b>${t('expected')}</span>${btn('walkOpen', '', t('addWalk'), 'go')}</div></div>
-      ${A.todo.length ? `<div class="todo"><div class="row sp"><b>${t('todo')}（${A.todo.length}）</b>${btn('hideAsk', '', t('delAll'), 'warn')}</div><div class="list">${A.todo.map(b => `<div class="row sp"><span>${esc(b.name)} · ${dayText(b.day)} · ${nt(b.deposit)} · ${t('d_' + b.deposit_status)}</span><span class="row">${b.deposit_status === 'refund_due' ? btn('dep', `${b.id}:refunded`, t('markRefunded')) : btn('dep', `${b.id}:used`, t('markUsed')) + btn('dep', `${b.id}:refund_due`, t('toRefund'))}${btn('hideAsk', b.id, t('delete'), 'warn')}</span></div>`).join('')}</div></div>` : ''}
+    return `<div class="row sp" style="margin-bottom:14px"><div class="row">${btn('monthView', '', t('wholeM'))}${btn('aday', addDays(A.day, -1), '←', '', 'aria-label="−1"')}<h2>${dayText(A.day)}</h2>${btn('aday', addDays(A.day, 1), '→', '', 'aria-label="+1"')}${A.day === n.day ? '' : btn('aday', n.day, t('today'))}</div>
+      ${kpi(live)}</div>
+      ${todoBox()}
       <div class="cal" style="--n:${team.length || 1};--h:${(to - from) * PX}"><div class="hd"></div>${team.map(p => `<div class="hd">${esc(t.nm(p))}</div>`).join('')}
       <div class="hrs">${Array.from({ length: (to - from) / 60 - 1 }, (_, i) => `<span style="top:${(i + 1) * 60 * PX}px">${hm(from + (i + 1) * 60)}</span>`).join('')}</div>
       ${team.map((p, i) => `<div class="lane">${shifts[i] ? block(from, shifts[i][0]) + block(shifts[i][1], to) : block(from, to, t('dayoff'))}${A.day === n.day && n.min > from && n.min < to ? `<div class="nowl" style="top:${y(n.min)}px"></div>` : ''}
-        ${list.filter(b => b.staff_id === p.id && [...LIVE, 'no_show'].includes(b.status)).map(b => btn('open', b.id, `<b>${hm(b.s)} ${esc(b.name)}</b><span>${esc(t.nm(svc(b.service_id)))}</span>${t('s_' + b.status)}`, `bk ${b.status}`, `style="top:${y(b.s) + 1}px;height:${(b.e - b.s) * PX - 3}px"`)).join('')}</div>`).join('')}</div>${api.clear ? `<div style="margin-top:20px">${btn('clearAsk', '', t('clearBtn'), 'warn')}</div>` : ''}`;
+        ${list.filter(b => b.staff_id === p.id && [...LIVE, 'no_show'].includes(b.status)).map(b => btn('open', b.id, `<b>${hm(b.s)} ${esc(b.name)}</b><span>${esc(t.nm(svc(b.service_id)))}</span>${t('s_' + b.status)}`, `bk ${b.status}`, `style="top:${y(b.s) + 1}px;height:${(b.e - b.s) * PX - 3}px"`)).join('')}</div>`).join('')}</div>${clearBox()}`;
   }
   const half = (attr, v) => `<select ${attr}>${Array.from({ length: 37 }, (_, i) => 360 + i * 30).map(m => `<option value="${m}" ${m === v ? 'selected' : ''}>${hm(m)}</option>`).join('')}</select>`;
   const staffView = () => A.staff.filter(p => !p.deleted).map(p => `<form class="ed" data-save="staff" data-id="${p.id}"><div class="form">${field(`n${p.id}`, t('nameZh'), p.name, 'data-f="name" required maxlength="40"')}${field(`v${p.id}`, t('nameVi'), p.name_vi, 'data-f="name_vi" maxlength="40"')}<label class="ck"><input type="checkbox" data-f="active" ${p.active ? 'checked' : ''}>${t('active')}</label></div>
@@ -188,7 +203,7 @@ export async function start(api, saved) {
     cmonth(v) { const [a, m] = v.split(':'); months[a] = m; if (a !== 'day') dialog(dlg.kind, dlg.arg); },
     async mday(v, ctx = dlg.arg) { delete months.mday; dialog('move', { b: ctx.b, shop: ctx.shop, day: v, slots: await api.slots({ serviceId: ctx.b.service_id, staffId: ctx.b.staff_id, day: v, skip: ctx.b.code }) }); },
     async mtime(v) { const { b, shop: byShop, day } = dlg.arg; if (byShop) { await api.adminMove(b.id, { day, s: +v }); await loadAdmin(day); } else { await api.move(b.code, b.phone, { day, s: +v }); await refound(); } dialog(); toast(t('saved')); },
-    async menu(v) { S.err = ''; S.menu = v; await loadAdmin(); }, async aday(v) { await loadAdmin(v); }, open(v) { dialog('booking', bookingOf(+v)); },
+    monthView() { S.sched = 'month'; }, async openDay(v) { S.sched = 'day'; await loadAdmin(v); scrollTo(0, 0); }, async menu(v) { S.err = ''; S.menu = v; S.sched = 'month'; await loadAdmin(); }, async aday(v) { await loadAdmin(v); }, open(v) { dialog('booking', bookingOf(+v)); },
     async status(v) { const [id, k] = v.split(':'); await api.status(+id, k); await loadAdmin(); dialog(); }, async dep(v) { const [id, k] = v.split(':'); await api.deposit(+id, k); await loadAdmin(); },
     async walkOpen() { const s = A.services.find(x => x.active); if (s) await ACT.wday(A.day < now().day ? now().day : A.day, { service: s.id }); },
     async wday(v, d = dlg.arg) { delete months.wday; dialog('walk', { ...d, day: v, s: null, err: '', slots: await api.slots({ serviceId: d.service, staffId: null, day: v, shop: true }) }); }, wtime(v) { dialog('walk', { ...dlg.arg, s: +v }); },
