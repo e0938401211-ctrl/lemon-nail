@@ -1,6 +1,6 @@
-import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES } from './core.js?v=4d9f09d0';
-import { makeT } from './i18n.js?v=4d9f09d0';
-import { nailSet, heroArt } from './art.js?v=4d9f09d0';
+import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=961a959b';
+import { makeT } from './i18n.js?v=961a959b';
+import { nailSet, heroArt } from './art.js?v=961a959b';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -13,6 +13,7 @@ export async function start(api, saved) {
   let t = makeT(S.lang), shop, data = { services: [], staff: [], styles: [] }, A = null, dlg = null;
   const now = () => nowIn(shop?.tz || 'Asia/Taipei');
   const nt = n => `NT$${Number(n).toLocaleString('en-US')}`;
+  const cost = x => (x?.price_text ? `${/^\d/.test(x.price_text) ? 'NT$' : ''}${esc(x.price_text)}` : nt(x?.price ?? 0)); // 服務或預約的價格文字
   const svc = id => (A || data).services.find(x => x.id === id) || data.services.find(x => x.id === id);
   const per = id => (A || data).staff.find(x => x.id === id) || data.staff.find(x => x.id === id);
   const sty = id => (A || data).styles.find(x => x.id === id) || data.styles.find(x => x.id === id);
@@ -45,20 +46,20 @@ export async function start(api, saved) {
     const s = S.sel, sv = svc(s.service), dep = sv ? Math.min(shop.deposit, sv.price) : 0;
     return `<div class="hero"><div class="wrap"><div><h1>${esc(shop.name)}</h1><p>${esc((S.lang === 'vi' && shop.tagline_vi) || shop.tagline)}</p>${btn('jump', 'book', t('bookNow'), 'go')}</div>${heroArt()}</div></div>
     ${styles.length ? `<section><div class="wrap"><h2>${t('pickStyle')}</h2><p>${t('pickStyleSub')}</p><div class="styles">${styles.map((x, i) =>
-      btn('style', x.id, `<div class="pic" style="--tint:${TINT[i % 4]}">${pic(x)}</div><span>${esc(t.nm(x))}<small>${esc(t.nm(svc(x.service_id)))} · ${nt(svc(x.service_id)?.price ?? 0)}</small></span>`, 'st', on(s.style === x.id))).join('')}</div></div></section>` : ''}
+      btn('style', x.id, `<div class="pic" style="--tint:${TINT[i % 4]}">${pic(x)}</div><span>${esc(t.nm(x))}<small>${esc(t.nm(svc(x.service_id)))} · ${cost(svc(x.service_id))}</small></span>`, 'st', on(s.style === x.id))).join('')}</div></div></section>` : ''}
     <section class="book" id="book"><div class="wrap cols"><div class="steps">
-      <div><h2>${t('pickService')}</h2><div class="svc">${active().map(x => btn('service', x.id, `<span>${esc(t.nm(x))}${x.duration ? `<small>${dur(x.duration)}</small>` : ''}${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><b>${nt(x.price)}</b>`, 'opt', on(s.service === x.id))).join('')}</div></div>
+      <div><h2>${t('pickService')}</h2><div class="svc">${active().map(x => btn('service', x.id, `<span>${esc(t.nm(x))}${x.duration ? `<small>${dur(x.duration)}</small>` : ''}${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><b>${cost(x)}</b>`, 'opt', on(s.service === x.id))).join('')}</div></div>
       <div><h2>${t('pickTech')}</h2><div class="row">${btn('staff', '', t('anyTech'), '', on(!s.staff))}${data.staff.filter(p => p.active && (!s.service || p.service_ids.includes(s.service))).map(p => btn('staff', p.id, esc(t.nm(p)), '', on(s.staff === p.id))).join('')}</div></div>
       <div><h2>${t('pickTime')}</h2>${calendar(s.day, 'day')}${sv ? times(S.slots, s.s, 'time') : `<p class="soft">${t('e_required', { x: t('service') })}</p>`}</div>
       <div><h2>${t('yourInfo')}</h2><div class="form">${field('f-name', t('name'), S.form['f-name'], 'autocomplete="name" maxlength="60"')}${field('f-phone', t('phone'), S.form['f-phone'], 'type="tel" autocomplete="tel" maxlength="20"')}<label class="full" for="f-note">${t('note')}<textarea id="f-note" rows="2" maxlength="300" placeholder="${t('notePh')}">${esc(S.form['f-note'])}</textarea></label></div></div>
     </div><aside class="sum"><h2>${t('summary')}</h2><dl>
       <dt>${t('service')}</dt><dd>${sv ? esc(t.nm(sv)) : t('notPicked')}</dd><dt>${t('style')}</dt><dd>${s.style ? esc(t.nm(sty(s.style))) : t('undecided')}</dd>
       <dt>${t('tech')}</dt><dd>${s.staff ? esc(t.nm(per(s.staff))) : t('anyTech')}</dd><dt>${t('time')}</dt><dd>${s.s != null ? `${dayText(s.day)} ${hm(s.s)}` : t('notPicked')}</dd></dl>
-      ${sv ? `<hr><dl><dt>${t('price')}</dt><dd>${nt(sv.price)}</dd>${dep ? `<dt>${t('deposit')}</dt><dd>${nt(dep)}</dd><dt>${t('rest')}</dt><dd>${nt(sv.price - dep)}</dd>` : ''}</dl>` : ''}
+      ${sv ? `<hr><dl><dt>${t('price')}</dt><dd>${cost(sv)}</dd>${dep ? `<dt>${t('deposit')}</dt><dd>${nt(dep)}</dd><dt>${t('rest')}</dt><dd>${sv.price_text ? t('restVar') : nt(sv.price - dep)}</dd>` : ''}</dl>` : ''}
       ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}${btn('submit', '', t(dep ? 'submitDep' : 'submit'), 'go', S.busy ? 'disabled' : '')}
       ${shop.deposit ? `<p class="soft">${t('rule', { h: shop.free_hours })}</p>` : ''}</aside></div></section>`;
   }
-  const facts = b => `<dl><dt>${t('time')}</dt><dd>${when(b)}</dd><dt>${t('service')}</dt><dd>${esc(t.nm(svc(b.service_id)))}</dd><dt>${t('style')}</dt><dd>${b.style_id && sty(b.style_id) ? esc(t.nm(sty(b.style_id))) : t('undecided')}</dd><dt>${t('tech')}</dt><dd>${esc(t.nm(per(b.staff_id)))}</dd><dt>${t('price')}</dt><dd>${nt(b.price)}</dd>${b.deposit ? `<dt>${t('d_' + b.deposit_status)}</dt><dd>${nt(b.deposit)}</dd>` : ''}</dl>`;
+  const facts = b => `<dl><dt>${t('time')}</dt><dd>${when(b)}</dd><dt>${t('service')}</dt><dd>${esc(t.nm(svc(b.service_id)))}</dd><dt>${t('style')}</dt><dd>${b.style_id && sty(b.style_id) ? esc(t.nm(sty(b.style_id))) : t('undecided')}</dd><dt>${t('tech')}</dt><dd>${esc(t.nm(per(b.staff_id)))}</dd><dt>${t('price')}</dt><dd>${cost(b)}</dd>${b.deposit ? `<dt>${t('d_' + b.deposit_status)}</dt><dd>${nt(b.deposit)}</dd>` : ''}</dl>`;
   function mineView() {
     const b = S.found, live = b && ['pending', 'confirmed'].includes(b.status) && minutesUntil(b.day, b.s, now()) > 0;
     return `<section><div class="wrap"><div class="mine steps"><div><h2>${t('findTitle')}</h2><div class="form">${field('q-code', t('code'), S.form['q-code'], 'autocapitalize="characters" autocomplete="off" maxlength="8"')}${field('q-phone', t('phone'), S.form['q-phone'], 'type="tel" autocomplete="tel" maxlength="20"')}${btn('find', '', t('find'), 'go')}</div></div>
@@ -89,7 +90,7 @@ export async function start(api, saved) {
     <div><h3>${t('offDays')}</h3><div class="row">${p.off.filter(d => d >= now().day).map(d => `<label class="ck"><input type="checkbox" data-off="${d}" checked>${dayText(d)}</label>`).join('')}<label>${t('offPh')}<input type="date" data-offnew min="${now().day}"></label></div></div>
     <div class="row sp"><button class="go">${t('save')}</button>${btn('delAsk', `staff:${p.id}`, t('delete'), 'warn')}</div></form>`).join('') + adder('staff');
   const durations = cur => `<option value="">${t('noDur', { x: dur(DEFAULT_MINUTES) })}</option>${[...new Set([...Array.from({ length: 16 }, (_, i) => (i + 1) * 30), ...(cur ? [cur] : [])])].sort((a, b) => a - b).map(m => `<option value="${m}" ${m === cur ? 'selected' : ''}>${dur(m)}</option>`).join('')}`;
-  const serviceView = () => A.services.filter(x => !x.deleted).map(x => `<form class="ed" data-save="service" data-id="${x.id}"><div class="form">${field(`sn${x.id}`, t('nameZh'), x.name, 'data-f="name" required maxlength="60"')}${field(`sv${x.id}`, t('svcNote'), x.note, 'data-f="note" maxlength="100"')}<label for="sd${x.id}">${t('minutes')}<select id="sd${x.id}" data-f="duration">${durations(x.duration)}</select></label>${field(`sp${x.id}`, t('priceNt'), x.price, 'data-f="price" type="number" min="0" max="100000" required')}</div><div class="row"><label class="ck"><input type="checkbox" data-f="active" ${x.active ? 'checked' : ''}>${t('active')}</label><button class="go">${t('save')}</button>${btn('delAsk', `service:${x.id}`, t('delete'), 'warn')}</div></form>`).join('') + adder('service');
+  const serviceView = () => A.services.filter(x => !x.deleted).map(x => `<form class="ed" data-save="service" data-id="${x.id}"><div class="form">${field(`sn${x.id}`, t('nameZh'), x.name, 'data-f="name" required maxlength="60"')}${field(`sv${x.id}`, t('svcNote'), x.note, 'data-f="note" maxlength="100"')}<label for="sd${x.id}">${t('minutes')}<select id="sd${x.id}" data-f="duration">${durations(x.duration)}</select></label>${field(`sp${x.id}`, t('priceNt'), x.price_text || x.price, `data-f="price" maxlength="30" autocomplete="off" placeholder="${t('pricePh')}" required`)}</div><div class="row"><label class="ck"><input type="checkbox" data-f="active" ${x.active ? 'checked' : ''}>${t('active')}</label><button class="go">${t('save')}</button>${btn('delAsk', `service:${x.id}`, t('delete'), 'warn')}</div></form>`).join('') + adder('service');
   const adder = k => `<div class="ed"><div>${btn('new', k, `+ ${t('add')}`)}</div></div>`;
   const stylesView = () => `<form class="ed" data-save="style"><div class="form">${field('st-n', t('nameZh'), '', 'data-f="name" required maxlength="60"')}${field('st-v', t('nameVi'), '', 'data-f="name_vi" maxlength="60"')}<label for="st-s">${t('service')}<select id="st-s" data-f="service_id">${A.services.filter(x => !x.deleted).map(x => `<option value="${x.id}">${esc(t.nm(x))}</option>`).join('')}</select></label><label for="st-p">${t('photo')}<input id="st-p" type="file" accept="image/*" required></label></div><div><button class="go">${t('add')}</button></div></form>
     <div class="styles">${A.styles.map((x, i) => `<div class="card" style="padding:0 0 12px;overflow:hidden"><div class="st"><div class="pic" style="--tint:${TINT[i % 4]}">${pic(x)}</div><span>${esc(t.nm(x))}<small>${esc(t.nm(svc(x.service_id)))}</small></span></div><div style="padding-inline:14px">${btn('delAsk', `style:${x.id}`, t('delete'), 'warn')}</div></div>`).join('')}</div>`;
@@ -204,13 +205,13 @@ export async function start(api, saved) {
     S.busy = false; if (!['install', 'installNow', 'jump', 'open', 'close', 'mday', 'wday', 'wtime', 'walkOpen', 'moveOpen', 'cancelAsk', 'delAsk', 'hideAsk', 'clearAsk', 'amove'].includes(a) || S.err) render();
   }
   const shrink = file => new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file); i.onerror = () => no(fail('bad')); i.onload = () => { const k = Math.min(1, 1000 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .84)); }; i.src = u; });
-  const NUM = ['duration', 'price', 'deposit', 'free_hours', 'lead', 'service_id'];
+  const NUM = ['duration', 'deposit', 'free_hours', 'lead', 'service_id'];
   ACT.saveForm = async f => {
     const o = {}; f.querySelectorAll('[data-f]').forEach(e => { o[e.dataset.f] = e.type === 'checkbox' ? e.checked : NUM.includes(e.dataset.f) ? +e.value : e.value.trim(); });
     const k = f.dataset.save; if (f.dataset.id) o.id = +f.dataset.id;
     if (k === 'login') { await api.login(f.querySelector('#l-e').value, f.querySelector('#l-p').value); S.err = ''; return loadAdmin(); }
     if (k === 'signup') { await api.signup(o); S.err = ''; S.menu = 'shop'; return loadAdmin(); }
-    if (k === 'service') o.duration ||= null;
+    if (k === 'service') { o.duration ||= null; Object.assign(o, parsePrice(o.price)); if (o.price > 100000) throw fail('bad'); }
     if (k === 'shop') o.color = A.shop.color;
     if (k === 'style') { o.image = await shrink(f.querySelector('[type=file]').files[0]); }
     if (k === 'staff') {

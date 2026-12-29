@@ -22,6 +22,11 @@ export const STEP = 30;            // 每 30 分鐘一個可預約起點
 export const HOLD_MINUTES = 15;    // 訂金未付時，時段保留多久
 export const DEFAULT_MINUTES = 120; // 服務沒填時間時，先保留多久
 export const minutesOf = service => service.duration || DEFAULT_MINUTES;
+// 價格可以打字，例如「800起」：price 取第一個數字（算訂金與預估營收），price_text 留原文；純數字就不留原文
+export function parsePrice(v) {
+  const text = String(v ?? '').normalize('NFKC').trim(), n = text.match(/\d[\d,]*/)?.[0].replace(/,/g, '');
+  return { price: n ? +n : 0, price_text: /^\d[\d,]*$/.test(text) ? '' : text };
+}
 export const LIVE = ['pending', 'confirmed', 'arrived', 'done']; // 會佔用時段的狀態
 export const NEXT = {
   pending: ['confirmed', 'cancelled'], confirmed: ['arrived', 'no_show', 'cancelled'],
