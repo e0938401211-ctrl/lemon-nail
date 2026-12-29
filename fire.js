@@ -1,7 +1,7 @@
 // 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
-import * as fb from './fb.js?v=c74b0fcb';
-import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=c74b0fcb';
-import shopData from './shop-data.js?v=c74b0fcb';
+import * as fb from './fb.js?v=5faedb36';
+import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=5faedb36';
+import shopData from './shop-data.js?v=5faedb36';
 
 const err = code => Object.assign(new Error(code), { code });
 const same = e => (e.code && !/[/-]/.test(e.code) ? e : err({ 'permission-denied': 'state', 'auth/too-many-requests': 'rate', 'resource-exhausted': 'rate' }[e.code] || 'net'));
@@ -17,7 +17,7 @@ export function makeFire(config) {
   let timer, stopBookings, last = null, owner = null;
   const changed = () => { clearTimeout(timer); timer = setTimeout(() => listeners.forEach(f => f()), 150); };
   const ready = new Promise(ok => { const stop = fb.onAuthStateChanged(auth, () => { stop(); ok(); }); });
-  const first = (ref, use) => new Promise((ok, no) => fb.onSnapshot(ref, s => { use(s); ok(); changed(); }, no));
+  const first = (ref, use) => new Promise((ok, no) => { setTimeout(() => no(err('net')), 15000); fb.onSnapshot(ref, s => { use(s); ok(); changed(); }, no); }); // 連不上時 Firebase 會一直重試，15 秒後先告訴使用者
   let shopReady;
   const loadShop = () => (shopReady ||= Promise.all([
     first(at('shop', 'main'), s => { live.shop = s.exists() ? s.data() : null; }),
@@ -110,7 +110,7 @@ export function makeFire(config) {
     return fb.updateDoc(shopRef, { [`${col}.${id}.deleted`]: true });
   }
   const api = {
-    load: async () => { await loadShop(); if (!live.shop) { if (document.body.dataset.view === 'admin') return null; throw err('not_open'); } return pub(); },
+    load: async () => { if (document.body.dataset.view === 'admin') { await ready; if (!isStaffUser()) return null; } await loadShop(); if (!live.shop) { if (document.body.dataset.view === 'admin') return null; throw err('not_open'); } return pub(); },
     slots: async q => (await free(q, q.skip && (last?.code === q.skip ? last : live.bookings.find(b => b.code === q.skip)))).slots,
     book: async q => { const b = await create(q, false); last = b; return withAddress(b); }, pay: async b => b,
     find: async (code, phone) => { last = await read(code, phone); return withAddress(view(last)); },
