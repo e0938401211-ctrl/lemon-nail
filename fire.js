@@ -1,8 +1,11 @@
 // 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
-import * as fb from './fb.js?v=c3263c50';
-import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=c3263c50';
-import shopData from './shop-data.js?v=c3263c50';
+import * as fb from './fb.js?v=093cb331';
+import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=093cb331';
+import shopData from './shop-data.js?v=093cb331';
 
+// 後台只輸入密碼，帳號固定是這個（不是真的信箱）；firestore.rules 也用它認店主
+const OWNER = 'owner@lemon-nail.firebaseapp.com';
+const weak = p => p.length < 8 || /^(.)\1+$/.test(p) || '01234567890123456789'.includes(p) || '98765432109876543210'.includes(p) || /^(password|qwertyui)/i.test(p);
 const err = code => Object.assign(new Error(code), { code });
 const same = e => (e.code && !/[/-]/.test(e.code) ? e : err({ 'permission-denied': 'state', 'auth/too-many-requests': 'rate', 'resource-exhausted': 'rate' }[e.code] || 'net'));
 const phoneOf = v => { let p = String(v || '').replace(/[\s()-]/g, ''); if (/^\+8869\d{8}$/.test(p)) p = `0${p.slice(4)}`; if (!/^\+?\d{8,15}$/.test(p)) throw err('phone'); return p; };
@@ -75,13 +78,12 @@ export function makeFire(config) {
   async function asOwner() {
     await ready; if (!isStaffUser()) return false;
     const uid = auth.currentUser.uid; if (owner === uid) return true;
-    const o = await fb.getDoc(at('config', 'owner'));
-    if (!o.exists()) { // 第一個登入的帳號成為店主，並建立店家資料；之後不能再被認領
-      await fb.setDoc(at('config', 'owner'), { uid });
+    if (auth.currentUser.email !== OWNER) { await fb.signOut(auth); throw err('password'); }
+    if (!(await fb.getDoc(at('shop', 'main'))).exists()) { // 店主第一次登入時建立店家資料
       const map = l => Object.fromEntries(l.map(x => [x.id, x]));
       const services = map(shopData.services.map(x => service({ name_vi: '', note: '', price_text: '', ...x })));
       const { id, address, deposit, ...shop } = shopData.shop; await fb.setDoc(at('shop', 'main'), { ...shop, services, staff: map(shopData.staff.map(({ note, ...p }) => ({ name_vi: '', ...p }))) });
-    } else if (o.data().uid !== uid) { await fb.signOut(auth); throw err('login'); }
+    }
     owner = uid; await first(at('private', 'info'), s => { live.address = s.exists() ? s.data().address : ''; }); return true;
   }
   const service = x => ({ ...x, n: Math.ceil(minutesOf(x) / STEP) }); // n = 占用幾個半小時，權限規則會用到
@@ -121,11 +123,11 @@ export function makeFire(config) {
       const [a, z] = monthRange(day), all = live.bookings.map(view).sort((x, y) => x.s - y.s), p = pub();
       return { ...p, shop: { ...p.shop, address: live.address }, bookings: all.filter(b => b.day === day), month: all.filter(b => b.day >= a && b.day <= z), todo: [] };
     },
-    login: async (email, password) => { await ready; try { await fb.signInWithEmailAndPassword(auth, email.trim(), password); } catch (e) { throw /too-many|network/.test(e.code) ? e : err('login'); } },
+    login: async (_, password) => { if (weak(password)) throw err('weak'); await ready; try { await fb.signInWithEmailAndPassword(auth, OWNER, password); } catch (e) { throw /too-many|network/.test(e.code) ? e : err('password'); } },
     logout: async () => { stopBookings?.(); live.from = owner = null; live.bookings = []; await fb.signOut(auth); },
     status: async (no, to) => { const [id] = mine(no); await commit(id, b => { if (!nextFor(b, now()).includes(to)) throw err('state'); return { ...b, status: to }; }); },
     adminMove: async (no, q) => moveTo(...mine(no), q, true), adminBook: q => create(q, true), save, remove, deposit: async () => {}, hide: async () => {},
   };
   for (const k of Object.keys(api)) { const f = api[k]; api[k] = async (...a) => { try { return await f(...a); } catch (e) { if (!e.code || /[/-]/.test(e.code)) console.error(k, e.code, e.message); throw same(e); } }; }
-  return Object.assign(api, { split: true, live: true, noSignup: true, noDeposit: true, watch: f => listeners.add(f) });
+  return Object.assign(api, { split: true, live: true, noSignup: true, passwordOnly: true, noDeposit: true, watch: f => listeners.add(f) });
 }
