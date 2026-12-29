@@ -1,6 +1,6 @@
-import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=093cb331';
-import { makeT } from './i18n.js?v=093cb331';
-import { nailSet, heroArt } from './art.js?v=093cb331';
+import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=65fc79ad';
+import { makeT } from './i18n.js?v=65fc79ad';
+import { nailSet, heroArt } from './art.js?v=65fc79ad';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -216,9 +216,14 @@ export async function start(api, saved) {
     delAsk(v) { const [kind, id] = v.split(':'); dialog('del', { kind, item: A[{ staff: 'staff', service: 'services', style: 'styles' }[kind]].find(x => x.id === +id) }); },
     async del(v) { const [kind, id, force] = v.split(':'); try { await api.remove(kind, +id, !!force); } catch (e) { if (e.code === 'has_bookings' && !force) return dialog('force', dlg.arg); throw e; } S.err = ''; dialog(); await loadAdmin(); toast(t('deleted')); }, async color(v) { A.shop.color = v; await ACT.saveForm($('form[data-save=shop]')); }, async logout() { await api.logout(); A = null; },
   };
+  let pressed = null;
   async function run(a, ...v) {
     if (S.busy) return; S.busy = true;
+    // 超過 0.3 秒還沒好，就在按下的按鈕上顯示處理中
+    const btn = pressed, label = btn?.innerHTML; pressed = null;
+    const slow = setTimeout(() => { if (!btn?.isConnected) return; btn.classList.add('wait'); if (['submit', 'find', 'cancel', 'walk', 'saveForm', 'del', 'status'].includes(a)) btn.textContent = t('wait'); }, 300);
     try { await ACT[a](...v); } catch (e) { if (!e.code) console.error(e); S.err = errText(e); if (dlg) { toast(S.err); if (!['pay', 'move', 'walk'].includes(dlg.kind)) dialog(); } }
+    clearTimeout(slow); if (btn?.classList.contains('wait')) { btn.classList.remove('wait'); btn.innerHTML = label; }
     S.busy = false; if (!['install', 'installNow', 'jump', 'open', 'close', 'mday', 'wday', 'wtime', 'walkOpen', 'moveOpen', 'cancelAsk', 'delAsk', 'hideAsk', 'clearAsk', 'amove'].includes(a) || S.err) render();
   }
   const shrink = file => new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file); i.onerror = () => no(fail('bad')); i.onload = () => { const k = Math.min(1, 1000 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .84)); }; i.src = u; });
@@ -239,10 +244,10 @@ export async function start(api, saved) {
     await api.save(k, o); S.err = ''; savedForm = formKey(f); await loadAdmin(); toast(t('saved'));
   };
 
-  document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) run(b.dataset.a, b.dataset.v); });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && !S.busy) { pressed = b; run(b.dataset.a, b.dataset.v); } });
   document.addEventListener('input', e => { if (/^[fqw]-/.test(e.target.id)) S.form[e.target.id] = e.target.value; });
   document.addEventListener('change', e => { if (e.target.dataset.ch === 'walk') run('wday', dlg.arg.day, { service: +e.target.value }); });
-  document.addEventListener('submit', e => { if (e.target.dataset.save) { e.preventDefault(); run('saveForm', e.target); } });
+  document.addEventListener('submit', e => { if (e.target.dataset.save) { e.preventDefault(); if (!S.busy) pressed = e.submitter; run('saveForm', e.target); } });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && /^q-/.test(e.target.id)) run('find'); });
   $('#dlg').addEventListener('close', () => { dlg = null; });
   const fromHash = () => { const v = location.hash.slice(1); if (['book', 'mine', ...(api.demo && !api.split ? ['admin'] : [])].includes(v) && v !== S.view) run('view', v); };

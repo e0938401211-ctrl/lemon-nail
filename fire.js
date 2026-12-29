@@ -1,7 +1,7 @@
 // 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
-import * as fb from './fb.js?v=093cb331';
-import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=093cb331';
-import shopData from './shop-data.js?v=093cb331';
+import * as fb from './fb.js?v=65fc79ad';
+import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=65fc79ad';
+import shopData from './shop-data.js?v=65fc79ad';
 
 // 後台只輸入密碼，帳號固定是這個（不是真的信箱）；firestore.rules 也用它認店主
 const OWNER = 'owner@lemon-nail.firebaseapp.com';
@@ -28,7 +28,8 @@ export function makeFire(config) {
   ]).catch(e => { shopReady = null; throw e; }));
   const now = () => nowIn(live.shop.tz);
   const isStaffUser = () => auth.currentUser && !auth.currentUser.isAnonymous;
-  const visitor = async () => { await ready; if (!auth.currentUser) await fb.signInAnonymously(auth); return auth.currentUser.uid; };
+  let joining;
+  const visitor = async () => { await ready; if (!auth.currentUser) await (joining ||= fb.signInAnonymously(auth).finally(() => { joining = null; })); return auth.currentUser.uid; };
   const pub = () => { const { services, staff, address, ...shop } = live.shop; return { shop: { ...shop, id: 1, address: '', deposit: 0 }, services: byId(services), staff: byId(staff), styles: live.styles }; };
 
   /* 時段：days/{日期_美甲師} 只記「哪些半小時已被占用」，不含任何客人資料 */
@@ -113,7 +114,8 @@ export function makeFire(config) {
   }
   const api = {
     load: async () => { if (document.body.dataset.view === 'admin') { await ready; if (!isStaffUser()) return null; } await loadShop(); if (!live.shop) { if (document.body.dataset.view === 'admin') return null; throw err('not_open'); } return pub(); },
-    slots: async q => (await free(q, q.skip && (last?.code === q.skip ? last : live.bookings.find(b => b.code === q.skip)))).slots,
+    // 客人選服務時就先在背景登入，送出時比較快
+    slots: async q => { if (document.body.dataset.view !== 'admin') visitor().catch(() => {}); return (await free(q, q.skip && (last?.code === q.skip ? last : live.bookings.find(b => b.code === q.skip)))).slots; },
     book: async q => { const b = await create(q, false); last = b; return withAddress(b); }, pay: async b => b,
     find: async (code, phone) => { last = await read(code, phone); return withAddress(view(last)); },
     cancel: async (code, phone) => { const b = await commit(idOf(code, phone), x => { if (x?.status !== 'confirmed' || minutesUntil(x.day, x.s, now()) <= 0) throw err('state'); return { ...x, status: 'cancelled' }; }); return view(b); },
