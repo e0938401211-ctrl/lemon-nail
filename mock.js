@@ -1,5 +1,5 @@
 // 示範資料，只存在這個頁面的記憶體裡
-import { slotsFor, pickStaff, depositAfter, nowIn, addDays, weekday, nextFor, minutesUntil } from './core.js';
+import { slotsFor, pickStaff, depositAfter, nowIn, addDays, weekday, nextFor, minutesUntil } from './core.js?v=8e558e7b';
 const err = code => Object.assign(new Error(code), { code });
 const copy = x => JSON.parse(JSON.stringify(x));
 const week = (days, a, b) => Object.fromEntries(days.map(d => [d, [a, b]]));
