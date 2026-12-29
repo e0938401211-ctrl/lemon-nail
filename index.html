@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>Lemon Nail Art 線上預約</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<meta name="description" content="挑款式、選美甲師、線上約時間。Chọn mẫu và đặt lịch online. (示範版)">
+<meta property="og:type" content="website"><meta property="og:title" content="Lemon Nail Art 線上預約">
+<meta property="og:description" content="挑款式、選美甲師、線上約時間。Chọn mẫu và đặt lịch online.（示範版）">
+<meta property="og:url" content="https://e0938401211-ctrl.github.io/lemon-nail/"><meta property="og:image" content="https://e0938401211-ctrl.github.io/lemon-nail/preview.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffd72e"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/ffd72e-192.png"><link rel="apple-touch-icon" href="icons/ffd72e-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Lemon Nail">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=Huninn&family=Noto+Sans+TC:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body><div id="app"></div><dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script type="module">
+import { start } from './app.js';
+import { makeMock } from './mock.js';
+import { nowIn } from './core.js';
+// 示範資料只存在這支手機的瀏覽器，隔天自動重置
+const KEY = 'lemon-demo', today = nowIn('Asia/Taipei').day;
+let old; try { old = JSON.parse(localStorage.getItem(KEY)); } catch { /* 沒有舊資料 */ }
+const api = makeMock(old?.today === today ? old.db : undefined); api.installable = true;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ today, db: api.dump() })); } catch { /* 無法儲存時仍可操作 */ } };
+addEventListener('pagehide', save); document.addEventListener('visibilitychange', save);
+start(api);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script></body></html>

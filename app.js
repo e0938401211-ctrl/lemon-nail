@@ -1,0 +1,209 @@
+import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE } from './core.js';
+import { makeT } from './i18n.js';
+import { nailSet, heroArt } from './art.js';
+
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const $ = q => document.querySelector(q);
+const COLORS = ['#ffd72e', '#ffb8c9', '#a9dcc3', '#b9cdf6', '#f3b48f'];
+const TINT = ['#e3efe3', '#fde3ea', '#e2eafb', '#fbeacb'];
+
+// api 由 mock.js（示範）或 http.js（正式）提供，畫面程式碼完全相同
+export async function start(api, saved) {
+  const S = { lang: 'zh', view: 'book', menu: 'schedule', sel: {}, form: {}, slots: [], ...saved };
+  let t = makeT(S.lang), shop, data = { services: [], staff: [], styles: [] }, A = null, dlg = null;
+  const now = () => nowIn(shop?.tz || 'Asia/Taipei');
+  const nt = n => `NT$${Number(n).toLocaleString('en-US')}`;
+  const svc = id => (A || data).services.find(x => x.id === id) || data.services.find(x => x.id === id);
+  const per = id => (A || data).staff.find(x => x.id === id) || data.staff.find(x => x.id === id);
+  const sty = id => (A || data).styles.find(x => x.id === id) || data.styles.find(x => x.id === id);
+  const dayText = d => (S.lang === 'vi' ? `${t.wd(weekday(d))} ${+d.slice(8)}/${+d.slice(5, 7)}` : `${+d.slice(5, 7)}/${+d.slice(8)}（${t.wd(weekday(d))}）`);
+  const when = b => `${dayText(b.day)} ${hm(b.s)}–${hm(b.e)}`;
+  const btn = (a, v, label, c = '', extra = '') => `<button type="button" class="${c}" data-a="${a}" data-v="${esc(v)}" ${extra}>${label}</button>`;
+  const on = x => `aria-pressed="${!!x}"`;
+  const field = (id, label, val, attr = '') => `<label for="${id}">${label}<input id="${id}" name="${id}" value="${esc(val)}" ${attr}></label>`;
+  const pic = s => (s.image ? `<img src="${esc(s.image)}" alt="" loading="lazy">` : nailSet(s.art));
+  const toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2200); };
+  const errText = e => t(`e_${e.code || 'net'}`, { x: e.x });
+  const fail = (code, x) => Object.assign(new Error(code), { code, x });
+
+  /* ---------- 客人端 ---------- */
+  const active = () => data.services.filter(x => x.active);
+  const dayStrip = (cur, a) => `<div class="scroll" id="days">${Array.from({ length: 21 }, (_, i) => addDays(now().day, i)).map(d =>
+    btn(a, d, `<small>${t.wd(weekday(d))}</small><b>${+d.slice(8)}</b><small>${+d.slice(5, 7)}${S.lang === 'vi' ? '' : '月'}</small>`, 'day', on(d === cur))).join('')}</div>`;
+  const times = (slots, cur, a) => slots.length ? `<div class="times">${slots.map(x => btn(a, x.s, hm(x.s), '', on(x.s === cur))).join('')}</div>` : `<p class="soft">${t('noSlots')}</p>`;
+
+  function bookView() {
+    const s = S.sel, sv = svc(s.service), dep = sv ? Math.min(shop.deposit, sv.price) : 0;
+    return `<div class="hero"><div class="wrap"><div><h1>${esc(shop.name)}</h1><p>${esc((S.lang === 'vi' && shop.tagline_vi) || shop.tagline)}</p>${btn('jump', 'book', t('bookNow'), 'go')}</div>${heroArt()}</div></div>
+    ${data.styles.length ? `<section><div class="wrap"><h2>${t('pickStyle')}</h2><p>${t('pickStyleSub')}</p><div class="styles">${data.styles.map((x, i) =>
+      btn('style', x.id, `<div class="pic" style="--tint:${TINT[i % 4]}">${pic(x)}</div><span>${esc(t.nm(x))}<small>${esc(t.nm(svc(x.service_id)))} · ${nt(svc(x.service_id)?.price ?? 0)}</small></span>`, 'st', on(s.style === x.id))).join('')}</div></div></section>` : ''}
+    <section class="book" id="book"><div class="wrap cols"><div class="steps">
+      <div><h2>${t('pickService')}</h2><div class="svc">${active().map(x => btn('service', x.id, `<span>${esc(t.nm(x))}<small>${x.duration} ${t('mins')}</small></span><b>${nt(x.price)}</b>`, 'opt', on(s.service === x.id))).join('')}</div></div>
+      <div><h2>${t('pickTech')}</h2><div class="row">${btn('staff', '', t('anyTech'), '', on(!s.staff))}${data.staff.filter(p => p.active && (!s.service || p.service_ids.includes(s.service))).map(p => btn('staff', p.id, esc(t.nm(p)), '', on(s.staff === p.id))).join('')}</div></div>
+      <div><h2>${t('pickTime')}</h2>${dayStrip(s.day, 'day')}${sv ? times(S.slots, s.s, 'time') : `<p class="soft">${t('e_required', { x: t('service') })}</p>`}</div>
+      <div><h2>${t('yourInfo')}</h2><div class="form">${field('f-name', t('name'), S.form['f-name'], 'autocomplete="name" maxlength="60"')}${field('f-phone', t('phone'), S.form['f-phone'], 'type="tel" autocomplete="tel" maxlength="20"')}<label class="full" for="f-note">${t('note')}<textarea id="f-note" rows="2" maxlength="300" placeholder="${t('notePh')}">${esc(S.form['f-note'])}</textarea></label></div></div>
+    </div><aside class="sum"><h2>${t('summary')}</h2><dl>
+      <dt>${t('service')}</dt><dd>${sv ? esc(t.nm(sv)) : t('notPicked')}</dd><dt>${t('style')}</dt><dd>${s.style ? esc(t.nm(sty(s.style))) : t('undecided')}</dd>
+      <dt>${t('tech')}</dt><dd>${s.staff ? esc(t.nm(per(s.staff))) : t('anyTech')}</dd><dt>${t('time')}</dt><dd>${s.s != null ? `${dayText(s.day)} ${hm(s.s)}` : t('notPicked')}</dd></dl>
+      ${sv ? `<hr><dl><dt>${t('price')}</dt><dd>${nt(sv.price)}</dd>${dep ? `<dt>${t('deposit')}</dt><dd>${nt(dep)}</dd><dt>${t('rest')}</dt><dd>${nt(sv.price - dep)}</dd>` : ''}</dl>` : ''}
+      ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}${btn('submit', '', t(dep ? 'submitDep' : 'submit'), 'go', S.busy ? 'disabled' : '')}
+      ${shop.deposit ? `<p class="soft">${t('rule', { h: shop.free_hours })}</p>` : ''}</aside></div></section>`;
+  }
+  const facts = b => `<dl><dt>${t('time')}</dt><dd>${when(b)}</dd><dt>${t('service')}</dt><dd>${esc(t.nm(svc(b.service_id)))}</dd><dt>${t('style')}</dt><dd>${b.style_id && sty(b.style_id) ? esc(t.nm(sty(b.style_id))) : t('undecided')}</dd><dt>${t('tech')}</dt><dd>${esc(t.nm(per(b.staff_id)))}</dd><dt>${t('price')}</dt><dd>${nt(b.price)}</dd>${b.deposit ? `<dt>${t('d_' + b.deposit_status)}</dt><dd>${nt(b.deposit)}</dd>` : ''}</dl>`;
+  function mineView() {
+    const b = S.found, live = b && ['pending', 'confirmed'].includes(b.status) && minutesUntil(b.day, b.s, now()) > 0;
+    return `<section><div class="wrap"><div class="mine steps"><div><h2>${t('findTitle')}</h2><div class="form">${field('q-code', t('code'), S.form['q-code'], 'autocapitalize="characters" autocomplete="off" maxlength="8"')}${field('q-phone', t('phone'), S.form['q-phone'], 'type="tel" autocomplete="tel" maxlength="20"')}${btn('find', '', t('find'), 'go')}</div></div>
+    ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}${b ? `<div class="card"><div class="row sp"><span class="big">${esc(b.code)}</span><b>${t('s_' + b.status)}</b></div>${facts(b)}
+      ${live ? `<div class="row">${b.status === 'pending' ? btn('payOpen', '', t('payBtn'), 'go') : ''}${btn('moveOpen', '', t('move'))}${btn('cancelAsk', '', t('cancel'), 'warn')}</div>` : ''}</div>` : ''}</div></div></section>`;
+  }
+
+  /* ---------- 店家端 ---------- */
+  const PX = 1.2; // 每分鐘幾個像素（72px = 1 小時）
+  function schedule() {
+    const team = A.staff.filter(p => p.active), list = A.bookings, wd = weekday(A.day), n = now();
+    const shifts = team.map(p => (p.off.includes(A.day) ? null : p.shifts[wd])), open = shifts.filter(Boolean);
+    const lo = Math.min(...open.map(x => x[0]), ...list.map(b => b.s), 660), hi = Math.max(...open.map(x => x[1]), ...list.map(b => b.e), 1080);
+    const from = Math.floor(lo / 60) * 60, to = Math.ceil(hi / 60) * 60, y = m => (m - from) * PX, live = list.filter(b => LIVE.includes(b.status));
+    const block = (a, b, label = '') => (b > a ? `<div class="closed" style="top:${y(a)}px;height:${(b - a) * PX}px">${label}</div>` : '');
+    return `<div class="row sp" style="margin-bottom:14px"><div class="row">${btn('aday', addDays(A.day, -1), '←', '', 'aria-label="−1"')}<h2>${dayText(A.day)}</h2>${btn('aday', addDays(A.day, 1), '→', '', 'aria-label="+1"')}${A.day === n.day ? '' : btn('aday', n.day, t('today'))}</div>
+      <div class="row kpi"><span><b>${live.length}</b>${t('booked')}</span><span><b>${nt(live.reduce((x, b) => x + b.price, 0))}</b>${t('expected')}</span>${btn('walkOpen', '', t('addWalk'), 'go')}</div></div>
+      ${A.todo.length ? `<div class="todo"><b>${t('todo')}</b>${A.todo.map(b => `<div class="row sp"><span>${esc(b.name)} · ${dayText(b.day)} · ${nt(b.deposit)} · ${t('d_' + b.deposit_status)}</span><span class="row">${b.deposit_status === 'refund_due' ? btn('dep', `${b.id}:refunded`, t('markRefunded')) : btn('dep', `${b.id}:used`, t('markUsed')) + btn('dep', `${b.id}:refund_due`, t('toRefund'))}</span></div>`).join('')}</div>` : ''}
+      <div class="cal" style="--n:${team.length || 1};--h:${(to - from) * PX}"><div class="hd"></div>${team.map(p => `<div class="hd">${esc(t.nm(p))}</div>`).join('')}
+      <div class="hrs">${Array.from({ length: (to - from) / 60 - 1 }, (_, i) => `<span style="top:${(i + 1) * 60 * PX}px">${hm(from + (i + 1) * 60)}</span>`).join('')}</div>
+      ${team.map((p, i) => `<div class="lane">${shifts[i] ? block(from, shifts[i][0]) + block(shifts[i][1], to) : block(from, to, t('dayoff'))}${A.day === n.day && n.min > from && n.min < to ? `<div class="nowl" style="top:${y(n.min)}px"></div>` : ''}
+        ${list.filter(b => b.staff_id === p.id && [...LIVE, 'no_show'].includes(b.status)).map(b => btn('open', b.id, `<b>${hm(b.s)} ${esc(b.name)}</b><span>${esc(t.nm(svc(b.service_id)))}</span>${t('s_' + b.status)}`, `bk ${b.status}`, `style="top:${y(b.s) + 1}px;height:${(b.e - b.s) * PX - 3}px"`)).join('')}</div>`).join('')}</div>`;
+  }
+  const half = (attr, v) => `<select ${attr}>${Array.from({ length: 37 }, (_, i) => 360 + i * 30).map(m => `<option value="${m}" ${m === v ? 'selected' : ''}>${hm(m)}</option>`).join('')}</select>`;
+  const staffView = () => A.staff.map(p => `<form class="ed" data-save="staff" data-id="${p.id}"><div class="form">${field(`n${p.id}`, t('nameZh'), p.name, 'data-f="name" required maxlength="40"')}${field(`v${p.id}`, t('nameVi'), p.name_vi, 'data-f="name_vi" maxlength="40"')}<label class="ck"><input type="checkbox" data-f="active" ${p.active ? 'checked' : ''}>${t('active')}</label></div>
+    <div><h3>${t('shift')}</h3><div class="wk">${[1, 2, 3, 4, 5, 6, 0].map(d => `<div><label class="ck"><input type="checkbox" data-wd="${d}" ${p.shifts[d] ? 'checked' : ''}>${t.wd(d)}</label>${half(`data-ws="${d}" aria-label="${t.wd(d)} ${t('from')}"`, p.shifts[d]?.[0] ?? 660)}${half(`data-we="${d}" aria-label="${t.wd(d)} ${t('to')}"`, p.shifts[d]?.[1] ?? 1200)}</div>`).join('')}</div></div>
+    <div><h3>${t('skills')}</h3><div class="row">${A.services.map(x => `<label class="ck"><input type="checkbox" data-sk="${x.id}" ${p.service_ids.includes(x.id) ? 'checked' : ''}>${esc(t.nm(x))}</label>`).join('')}</div></div>
+    <div><h3>${t('offDays')}</h3><div class="row">${p.off.filter(d => d >= now().day).map(d => `<label class="ck"><input type="checkbox" data-off="${d}" checked>${dayText(d)}</label>`).join('')}<label>${t('offPh')}<input type="date" data-offnew min="${now().day}"></label></div></div>
+    <div><button class="go">${t('save')}</button></div></form>`).join('') + adder('staff');
+  const serviceView = () => A.services.map(x => `<form class="ed" data-save="service" data-id="${x.id}"><div class="form">${field(`sn${x.id}`, t('nameZh'), x.name, 'data-f="name" required maxlength="60"')}${field(`sv${x.id}`, t('nameVi'), x.name_vi, 'data-f="name_vi" maxlength="60"')}${field(`sd${x.id}`, t('minutes'), x.duration, 'data-f="duration" type="number" min="15" max="600" step="15" required')}${field(`sp${x.id}`, t('priceNt'), x.price, 'data-f="price" type="number" min="0" max="100000" required')}</div><div class="row"><label class="ck"><input type="checkbox" data-f="active" ${x.active ? 'checked' : ''}>${t('active')}</label><button class="go">${t('save')}</button></div></form>`).join('') + adder('service');
+  const adder = k => `<div class="ed"><div>${btn('new', k, `+ ${t('add')}`)}</div></div>`;
+  const stylesView = () => `<form class="ed" data-save="style"><div class="form">${field('st-n', t('nameZh'), '', 'data-f="name" required maxlength="60"')}${field('st-v', t('nameVi'), '', 'data-f="name_vi" maxlength="60"')}<label for="st-s">${t('service')}<select id="st-s" data-f="service_id">${A.services.map(x => `<option value="${x.id}">${esc(t.nm(x))}</option>`).join('')}</select></label><label for="st-p">${t('photo')}<input id="st-p" type="file" accept="image/*" required></label></div><div><button class="go">${t('add')}</button></div></form>
+    <div class="styles">${A.styles.map((x, i) => `<div class="card" style="padding:0 0 12px;overflow:hidden"><div class="st"><div class="pic" style="--tint:${TINT[i % 4]}">${pic(x)}</div><span>${esc(t.nm(x))}<small>${esc(t.nm(svc(x.service_id)))}</small></span></div><div style="padding-inline:14px">${btn('delStyle', x.id, t('del'), 'warn')}</div></div>`).join('')}</div>`;
+  const shopView = () => `<form class="ed" data-save="shop"><div class="form">${field('sh-n', t('shopName'), A.shop.name, 'data-f="name" required maxlength="60"')}${field('sh-a', t('address'), A.shop.address, 'data-f="address" maxlength="120"')}${field('sh-t', t('tagline'), A.shop.tagline, 'data-f="tagline" maxlength="120"')}${field('sh-u', t('taglineVi'), A.shop.tagline_vi, 'data-f="tagline_vi" maxlength="160"')}${field('sh-d', t('depAmt'), A.shop.deposit, 'data-f="deposit" type="number" min="0" max="10000" required')}${field('sh-h', t('freeH'), A.shop.free_hours, 'data-f="free_hours" type="number" min="0" max="168" required')}${field('sh-l', t('leadM'), A.shop.lead, 'data-f="lead" type="number" min="0" max="10080" step="30" required')}</div>
+    <div><h3 style="margin-bottom:8px">${t('color')}</h3><div class="row">${COLORS.map(c => btn('color', c, '', 'sw', `${on(A.shop.color === c)} aria-label="${c}" style="background:${c}"`)).join('')}</div></div>
+    <p class="soft">${t('legal')}</p><div><button class="go">${t('save')}</button></div></form>${api.demo ? '' : `<div class="ed"><p>${t('publicLink')}：<a href="/s/${esc(A.shop.slug)}">/s/${esc(A.shop.slug)}</a></p><div>${btn('logout', '', t('logout'))}</div></div>`}`;
+  const loginView = () => `<section><div class="wrap"><div class="mine steps"><form class="card" data-save="login"><h2>${t('login')}</h2>${field('l-e', t('email'), '', 'type="email" autocomplete="username" required')}${field('l-p', t('password'), '', 'type="password" autocomplete="current-password" required')}<button class="go">${t('login')}</button></form>
+    <form class="card" data-save="signup"><h2>${t('signup')}</h2>${field('g-n', t('shopName'), '', 'data-f="name" required maxlength="60"')}${field('g-s', t('slug'), '', 'data-f="slug" required pattern="[a-z0-9\\-]{3,40}"')}${field('g-e', t('email'), '', 'data-f="email" type="email" autocomplete="username" required')}${field('g-p', t('password'), '', 'data-f="password" type="password" minlength="10" autocomplete="new-password" required')}${field('g-i', t('invite'), '', 'data-f="invite" autocomplete="off"')}<button>${t('signup')}</button></form>${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}</div></div></section>`;
+  const VIEWS = { schedule, staff: staffView, services: serviceView, styles: stylesView, shop: shopView };
+  const adminView = () => (!A ? loginView() : `<div class="wrap admin"><div class="scroll menu" id="menu">${[['schedule', 'mSchedule'], ['staff', 'mStaff'], ['services', 'mServices'], ['styles', 'mStyles'], ['shop', 'mShop']].map(([k, l]) => btn('menu', k, t(l), '', on(S.menu === k))).join('')}${installBtn()}</div>${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}${VIEWS[S.menu]()}</div>`);
+
+  /* ---------- 對話框 ---------- */
+  const ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), inApp = /\bLine\/|FBAN|FBAV|Instagram/i.test(ua);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  let prompter = null; // Android Chrome 允許安裝時會給這個事件，可直接跳出系統安裝視窗
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompter = e; });
+  const installBtn = () => (standalone ? '' : btn('install', '', t('install')));
+  const steps = (title, keys) => `<div><h3>${t(title)}</h3><ol>${keys.map(k => `<li>${t(k)}</li>`).join('')}</ol></div>`;
+  const bookingOf = id => [...A.bookings, ...A.todo].find(b => b.id === id);
+  const DLG = {
+    install() {
+      const list = [steps('ios', ['ios1', 'ios2', 'ios3', 'ios4']), steps('android', ['and1', 'and2', 'and3'])]; if (/Android/.test(ua)) list.reverse(); if (isIOS || /Android/.test(ua)) list.length = 1;
+      const out = new URL(location.href); out.searchParams.set('openExternalBrowser', '1'); // LINE 內建瀏覽器看到這個參數會改用外部瀏覽器
+      return `<h2>${t('install')}</h2><p>${t('installSub')}</p>${api.demo && !api.installable ? `<p class="soft">${t('installDemo')}</p>` : ''}${inApp ? `<p class="err">${t('inapp')}</p>${/\bLine\//i.test(ua) ? `<p><a href="${esc(out)}">${t('openOut')}</a></p>` : ''}` : ''}${prompter ? `<div>${btn('installNow', '', t('installNow'), 'go')}</div>` : list.join('')}${S.view === 'admin' ? `<p class="soft">${t('reLogin')}</p>` : ''}<div>${btn('close', '', t('close'))}</div>`;
+    },
+    pay: b => `<h2>${t('payTitle')}</h2><p class="big">${nt(b.deposit)}</p><p>${t('payHold')}</p>${api.demo ? `<p class="soft">${t('payDemo')}</p>` : ''}<div class="row">${btn('pay', '', t('payBtn'), 'go')}${btn('close', '', t('later'))}</div>`,
+    done: b => `<h2>${t('doneTitle')}</h2><div><span class="soft">${t('code')}</span><p class="big">${esc(b.code)}</p></div>${facts(b)}<p class="soft">${t('doneTip')} ${t('lineTip')}</p><div class="row">${btn('see', '', t('see'), 'go')}${btn('again', '', t('again'))}</div>`,
+    cancel: b => `<h2>${t('cancelAsk')}</h2>${b.deposit_status === 'paid' ? `<p>${t(minutesUntil(b.day, b.s, now()) >= shop.free_hours * 60 ? 'cancelRefund' : 'cancelCredit')}</p>` : ''}<div class="row">${btn('cancel', '', t('cancel'), 'warn')}${btn('close', '', t('keep'))}</div>`,
+    move: d => `<h2>${t('moveTitle')}</h2>${dayStrip(d.day, 'mday')}${times(d.slots, null, 'mtime')}<div>${btn('close', '', t('keep'))}</div>`,
+    booking: b => `<div class="row sp"><h2>${esc(b.name)}</h2><b>${t('s_' + b.status)}</b></div><p>${esc(b.phone)}</p>${facts(b)}${b.note ? `<p>${esc(b.note)}</p>` : ''}${nextFor(b, now()).length ? `<div><h3 style="margin-bottom:8px">${t('nextStep')}</h3><div class="row">${nextFor(b, now()).map((k, i) => btn('status', `${b.id}:${k}`, t('a_' + k), i ? (['cancelled', 'no_show'].includes(k) ? 'warn' : '') : ['cancelled', 'no_show'].includes(k) ? 'warn' : 'go')).join('')}${['pending', 'confirmed'].includes(b.status) ? btn('amove', b.id, t('move')) : ''}</div></div>` : ''}<div>${btn('close', '', t('close'))}</div>`,
+    walk: d => `<h2>${t('addWalk')}</h2><div class="form">${field('w-name', t('name'), S.form['w-name'], 'maxlength="60"')}${field('w-phone', t('phone'), S.form['w-phone'], 'type="tel" maxlength="20"')}<label class="full" for="w-service">${t('service')}<select id="w-service" data-ch="walk">${A.services.filter(x => x.active).map(x => `<option value="${x.id}" ${x.id === d.service ? 'selected' : ''}>${esc(t.nm(x))} · ${x.duration} ${t('mins')}</option>`).join('')}</select></label></div>${dayStrip(d.day, 'wday')}${times(d.slots, d.s, 'wtime')}${d.err ? `<p class="err" role="alert">${esc(d.err)}</p>` : ''}<div class="row">${btn('walk', '', t('add'), 'go')}${btn('close', '', t('keep'))}</div>`,
+  };
+  function dialog(kind, arg) {
+    const e = $('#dlg'); dlg = kind ? { kind, arg } : null;
+    if (!kind) return e.open && e.close();
+    const x = e.querySelector('#days')?.scrollLeft; e.innerHTML = `<div>${DLG[kind](arg)}</div>`;
+    if (!e.open) e.showModal();
+    if (x) e.querySelector('#days')?.scrollTo(x, 0);
+  }
+
+  /* ---------- 繪製 ---------- */
+  function render() {
+    t = makeT(S.lang); document.documentElement.lang = S.lang === 'vi' ? 'vi' : 'zh-Hant';
+    const cur = (A && S.view === 'admin' ? A.shop : shop) || {}; if (cur.color) document.documentElement.style.setProperty('--brand', cur.color);
+    const keep = document.activeElement?.dataset?.a && [document.activeElement.dataset.a, document.activeElement.dataset.v], sx = [...document.querySelectorAll('#app .scroll')].map(e => [e.id, e.scrollLeft]);
+    const tabs = api.demo ? ['book', 'mine', 'admin'] : S.view === 'admin' ? [] : ['book', 'mine'];
+    $('#app').innerHTML = `${api.installable ? `<p class="demo">${t('demoBar')}</p>` : ''}<header class="top"><div class="wrap"><b>${esc(cur.name || '美甲預約')}</b><nav>${tabs.map(v => btn('view', v, t({ book: 'tabBook', mine: 'tabMine', admin: 'tabAdmin' }[v]), '', S.view === v ? 'aria-current="page"' : '')).join('')}</nav>${btn('lang', S.lang === 'vi' ? 'zh' : 'vi', S.lang === 'vi' ? '中文' : 'Tiếng Việt')}</div></header>
+      <main>${{ book: bookView, mine: mineView, admin: adminView }[S.view]()}</main>${S.view === 'admin' ? '' : `<footer><div class="wrap row sp"><span>${esc(cur.name)}${cur.address ? ` · ${esc(cur.address)}` : ''}</span>${api.demo ? `<span>${t('sample')}</span>` : ''}${installBtn()}</div></footer>`}`;
+    sx.forEach(([id, x]) => id && document.getElementById(id)?.scrollTo(x, 0));
+    if (keep) [...document.querySelectorAll('#app [data-a]')].find(e => e.dataset.a === keep[0] && e.dataset.v === keep[1])?.focus({ preventScroll: true });
+  }
+  async function loadSlots() {
+    const s = S.sel; S.slots = s.service ? await api.slots({ serviceId: s.service, staffId: s.staff || null, day: s.day }) : [];
+    if (!S.slots.some(x => x.s === s.s)) s.s = null;
+  }
+  async function loadAdmin(day = A?.day || now().day) { A = await api.admin(day); if (A) A.day = day; }
+  const reload = async () => { const d = await api.load(); if (d) { shop = d.shop; data = d; } };
+  const refound = async () => { S.found = await api.find(S.found.code, S.found.phone); };
+
+  const ACT = {
+    install() { dialog('install'); }, async installNow() { const p = prompter; prompter = null; p.prompt(); await p.userChoice; dialog(); },
+    lang(v) { S.lang = v; }, async view(v) { S.err = ''; S.view = v; if (v === 'admin') await loadAdmin(); else { await reload(); await loadSlots(); } if (location.hash.slice(1) !== v) history.replaceState(null, '', `#${v}`); scrollTo(0, 0); },
+    jump(v) { document.getElementById(v).scrollIntoView({ behavior: 'smooth' }); },
+    async style(v) { const x = sty(+v); if (S.sel.style === x.id) S.sel.style = null; else { S.sel.style = x.id; S.sel.service = x.service_id; if (S.sel.staff && !per(S.sel.staff).service_ids.includes(x.service_id)) S.sel.staff = null; } await loadSlots(); },
+    async service(v) { S.sel.service = +v; if (S.sel.staff && !per(S.sel.staff).service_ids.includes(+v)) S.sel.staff = null; if (S.sel.style && sty(S.sel.style).service_id !== +v) S.sel.style = null; await loadSlots(); },
+    async staff(v) { S.sel.staff = +v || null; await loadSlots(); }, async day(v) { S.sel.day = v; await loadSlots(); }, time(v) { S.sel.s = +v; S.err = ''; },
+    async submit() {
+      const s = S.sel, f = S.form, miss = [[s.service, 'service'], [s.s != null, 'time'], [f['f-name']?.trim(), 'name'], [f['f-phone']?.trim(), 'phone']].filter(x => !x[0]).map(x => t(x[1]));
+      if (miss.length) throw fail('required', miss.join('、'));
+      try { S.found = await api.book({ serviceId: s.service, styleId: s.style || null, staffId: s.staff || null, day: s.day, s: s.s, name: f['f-name'].trim(), phone: f['f-phone'].trim(), note: (f['f-note'] || '').trim(), lang: S.lang }); }
+      catch (e) { if (e.code === 'slot_taken') await loadSlots(); throw e; }
+      S.err = ''; S.sel = { day: s.day }; S.form = { 'q-code': S.found.code, 'q-phone': S.found.phone }; S.slots = [];
+      dialog(S.found.status === 'pending' ? 'pay' : 'done', S.found);
+    },
+    payOpen() { dialog('pay', S.found); },
+    async pay() { const b = await api.pay(S.found); if (b) { S.found = b; dialog('done', b); } },
+    close() { dialog(); }, async see() { dialog(); await ACT.view('mine'); }, async again() { dialog(); await ACT.view('book'); },
+    async find() { S.found = null; S.found = await api.find((S.form['q-code'] || '').trim().toUpperCase(), (S.form['q-phone'] || '').trim()); S.err = ''; },
+    cancelAsk() { dialog('cancel', S.found); }, async cancel() { S.found = await api.cancel(S.found.code, S.found.phone); dialog(); },
+    async moveOpen() { await ACT.mday(S.found.day, { b: S.found, shop: false }); }, async amove(v) { const b = bookingOf(+v); await ACT.mday(b.day, { b, shop: true }); },
+    async mday(v, ctx = dlg.arg) { dialog('move', { b: ctx.b, shop: ctx.shop, day: v, slots: await api.slots({ serviceId: ctx.b.service_id, staffId: ctx.b.staff_id, day: v, skip: ctx.b.code }) }); },
+    async mtime(v) { const { b, shop: byShop, day } = dlg.arg; if (byShop) { await api.adminMove(b.id, { day, s: +v }); await loadAdmin(day); } else { await api.move(b.code, b.phone, { day, s: +v }); await refound(); } dialog(); toast(t('saved')); },
+    async menu(v) { S.err = ''; S.menu = v; await loadAdmin(); }, async aday(v) { await loadAdmin(v); }, open(v) { dialog('booking', bookingOf(+v)); },
+    async status(v) { const [id, k] = v.split(':'); await api.status(+id, k); await loadAdmin(); dialog(); }, async dep(v) { const [id, k] = v.split(':'); await api.deposit(+id, k); await loadAdmin(); },
+    async walkOpen() { const s = A.services.find(x => x.active); if (s) await ACT.wday(A.day < now().day ? now().day : A.day, { service: s.id }); },
+    async wday(v, d = dlg.arg) { dialog('walk', { ...d, day: v, s: null, err: '', slots: await api.slots({ serviceId: d.service, staffId: null, day: v, shop: true }) }); }, wtime(v) { dialog('walk', { ...dlg.arg, s: +v }); },
+    async walk() { const d = dlg.arg, name = S.form['w-name']?.trim(), phone = S.form['w-phone']?.trim(); try { if (!name || !phone || d.s == null) throw fail('required', [t('name'), t('phone'), t('time')].join('、')); await api.adminBook({ serviceId: d.service, staffId: null, styleId: null, day: d.day, s: d.s, name, phone, note: '', lang: 'zh' }); } catch (e) { return dialog('walk', { ...d, err: errText(e) }); } S.form['w-name'] = S.form['w-phone'] = ''; await loadAdmin(d.day); dialog(); toast(t('saved')); },
+    async new(k) { await api.save(k, k === 'staff' ? { name: '新美甲師', name_vi: 'Thợ mới', active: false, shifts: {}, off: [], service_ids: [] } : { name: '新服務', name_vi: 'Dịch vụ mới', duration: 60, price: 0, active: false }); await loadAdmin(); },
+    async delStyle(v) { await api.delStyle(+v); await loadAdmin(); }, async color(v) { A.shop.color = v; await ACT.saveForm($('form[data-save=shop]')); }, async logout() { await api.logout(); A = null; },
+  };
+  async function run(a, ...v) {
+    if (S.busy) return; S.busy = true;
+    try { await ACT[a](...v); } catch (e) { if (!e.code) console.error(e); S.err = errText(e); if (dlg) { toast(S.err); if (!['pay', 'move', 'walk'].includes(dlg.kind)) dialog(); } }
+    S.busy = false; if (!['install', 'installNow', 'jump', 'open', 'close', 'mday', 'wday', 'wtime', 'walkOpen', 'moveOpen', 'cancelAsk', 'amove'].includes(a) || S.err) render();
+  }
+  const shrink = file => new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file); i.onerror = () => no(fail('bad')); i.onload = () => { const k = Math.min(1, 1000 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .84)); }; i.src = u; });
+  const NUM = ['duration', 'price', 'deposit', 'free_hours', 'lead', 'service_id'];
+  ACT.saveForm = async f => {
+    const o = {}; f.querySelectorAll('[data-f]').forEach(e => { o[e.dataset.f] = e.type === 'checkbox' ? e.checked : NUM.includes(e.dataset.f) ? +e.value : e.value.trim(); });
+    const k = f.dataset.save; if (f.dataset.id) o.id = +f.dataset.id;
+    if (k === 'login') { await api.login(f.querySelector('#l-e').value, f.querySelector('#l-p').value); S.err = ''; return loadAdmin(); }
+    if (k === 'signup') { await api.signup(o); S.err = ''; S.menu = 'shop'; return loadAdmin(); }
+    if (k === 'shop') o.color = A.shop.color;
+    if (k === 'style') { o.image = await shrink(f.querySelector('[type=file]').files[0]); }
+    if (k === 'staff') {
+      o.shifts = {}; f.querySelectorAll('[data-wd]:checked').forEach(e => { const d = e.dataset.wd; o.shifts[d] = [+f.querySelector(`[data-ws="${d}"]`).value, +f.querySelector(`[data-we="${d}"]`).value]; });
+      o.service_ids = [...f.querySelectorAll('[data-sk]:checked')].map(e => +e.dataset.sk); const nd = f.querySelector('[data-offnew]').value;
+      o.off = [...f.querySelectorAll('[data-off]:checked')].map(e => e.dataset.off).concat(nd || []);
+    }
+    await api.save(k, o); S.err = ''; await loadAdmin(); toast(t('saved'));
+  };
+
+  document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) run(b.dataset.a, b.dataset.v); });
+  document.addEventListener('input', e => { if (/^[fqw]-/.test(e.target.id)) S.form[e.target.id] = e.target.value; });
+  document.addEventListener('change', e => { if (e.target.dataset.ch === 'walk') run('wday', dlg.arg.day, { service: +e.target.value }); });
+  document.addEventListener('submit', e => { if (e.target.dataset.save) { e.preventDefault(); run('saveForm', e.target); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && /^q-/.test(e.target.id)) run('find'); });
+  $('#dlg').addEventListener('close', () => { dlg = null; });
+  const fromHash = () => { const v = location.hash.slice(1); if (['book', 'mine', ...(api.demo ? ['admin'] : [])].includes(v) && v !== S.view) run('view', v); };
+  addEventListener('hashchange', fromHash);
+
+  await reload(); S.sel.day ||= addDays(now().day, 1); if (S.sel.day < now().day) S.sel.day = now().day;
+  if (S.view === 'admin') await loadAdmin(); else await loadSlots();
+  render(); fromHash();
+  if (S.view === 'admin' && !api.demo) setInterval(async () => { if (A && S.menu === 'schedule' && !dlg && !S.busy) { try { await loadAdmin(); render(); } catch { /* 下次再試 */ } } }, 30000);
+  return () => ({ lang: S.lang, view: S.view, menu: S.menu, sel: S.sel, form: S.form, found: S.found });
+}
