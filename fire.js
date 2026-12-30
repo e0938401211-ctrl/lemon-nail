@@ -1,7 +1,7 @@
 // 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
-import * as fb from './fb.js?v=515c21bf';
-import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=515c21bf';
-import shopData from './shop-data.js?v=515c21bf';
+import * as fb from './fb.js?v=fd9b4012';
+import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=fd9b4012';
+import shopData from './shop-data.js?v=fd9b4012';
 
 // 後台只輸入密碼，帳號固定是這個（不是真的信箱）；firestore.rules 也用它認店主
 const OWNER = 'owner@lemon-nail.firebaseapp.com';
@@ -140,5 +140,5 @@ export function makeFire(config) {
     adminMove: async (no, q) => moveTo(...mine(no), q, true), adminBook: q => create(q, true), save, remove, deposit: async () => {}, hide: async () => {},
   };
   for (const k of Object.keys(api)) { const f = api[k]; api[k] = async (...a) => { try { return await f(...a); } catch (e) { if (!e.code || /[/-]/.test(e.code)) console.error(k, e.code, e.message); throw same(e); } }; }
-  return Object.assign(api, { split: true, live: true, noSignup: true, passwordOnly: true, noDeposit: true, watch: f => listeners.add(f) });
+  return Object.assign(api, { split: true, hours: true, live: true, noSignup: true, passwordOnly: true, noDeposit: true, watch: f => listeners.add(f) });
 }
