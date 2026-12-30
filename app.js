@@ -1,6 +1,6 @@
-import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=c3a986ce';
-import { makeT } from './i18n.js?v=c3a986ce';
-import { heroArt } from './art.js?v=c3a986ce';
+import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=83918c73';
+import { makeT } from './i18n.js?v=83918c73';
+import { heroArt } from './art.js?v=83918c73';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -137,8 +137,8 @@ export async function start(api, saved) {
   const seat = () => A.staff.find(p => p.active) || A.staff.find(p => !p.deleted) || A.staff[0];
   // 手動輸入的時間：14:00、1400、14 都可以，用頓號、逗號或空白隔開
   const parseTimes = v => [...new Set(v.normalize('NFKC').split(/[、,;\s]+/).filter(Boolean).map(x => { const m = x.match(/^(\d{1,2})(?::?([0-5]\d))?$/), n = m && +m[1] < 24 ? +m[1] * 60 + +(m[2] || 0) : -1; if (n < 0) throw fail('time', x); if (n % 10) throw fail('half', x); if (n % 30 && !api.fine?.()) throw fail('newrules'); return n; }))].sort((a, b) => a - b);
-  // 沒指定時，客人看到的是「營業時間內每半小時、打烊前做得完」；列出來讓店家直接改
-  const usual = sh => { const h = Object.values(sh); if (!h.length) return []; const need = Math.min(...A.services.filter(x => x.active).map(x => x.duration || reserve())), lo = Math.min(...h.map(x => x[0])), hi = Math.max(...h.map(x => x[1])), l = []; for (let m = lo; m + need <= hi; m += 30) l.push(m); return l; };
+  // 沒指定時，客人看到的是「營業時間內每半小時」；列出來讓店家直接改
+  const usual = sh => { const h = Object.values(sh); if (!h.length) return []; const need = api.late?.() ? 30 : Math.min(...A.services.filter(x => x.active).map(x => x.duration || reserve())), lo = Math.min(...h.map(x => x[0])), hi = Math.max(...h.map(x => x[1])), l = []; for (let m = lo; m + need <= hi; m += 30) l.push(m); return l; };
   const hoursView = () => { const p = seat() || { shifts: {}, off: [] }, open = p.active, def = Object.keys(p.shifts).length ? p.shifts : Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [d, [600, 1200]])), sh = open ? p.shifts : def; return `${open ? '' : `<p class="err" role="alert">${t('hoursTodo')}</p>`}<form class="ed" data-save="hours" data-id="${p.id || 0}">
     <div><h3>${t('mHours')}</h3><p class="soft">${t('hoursTip')}</p><div class="wk">${[1, 2, 3, 4, 5, 6, 0].map(d => `<div><label class="ck"><input type="checkbox" data-wd="${d}" ${sh[d] ? 'checked' : ''}>${t.wd(d)}</label>${half(`data-ws="${d}" aria-label="${t.wd(d)} ${t('from')}"`, sh[d]?.[0] ?? 600)}${half(`data-we="${d}" aria-label="${t.wd(d)} ${t('to')}"`, sh[d]?.[1] ?? 1200)}</div>`).join('')}</div></div>
     <div><h3>${t('reserve')}</h3><p class="soft">${t('reserveTip')}</p><select id="h-re" aria-label="${t('reserve')}" style="max-width:220px">${Array.from({ length: 16 }, (_, i) => (i + 1) * 30).map(m => `<option value="${m}" ${m === reserve() ? 'selected' : ''}>${dur(m)}</option>`).join('')}</select></div>

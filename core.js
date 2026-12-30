@@ -48,10 +48,10 @@ export function slotsFor({ staff, bookings, serviceId, staffId, duration, day, n
     const shift = p.shifts[weekday(day)];
     if (!shift || p.off.includes(day)) continue;
     const busy = bookings.filter(b => b.staff_id === p.id && b.day === day && LIVE.includes(b.status));
-    // 店家有指定時間就照那份清單（over：可以做到打烊後）；沒有就每半小時一個
+    // 店家有指定時間就照那份清單，沒有就每半小時一個。over：true 指定的時間可以做到打烊後；'all' 打烊前開始都可以，上一位結束的時間也開放
     const own = !any && p.starts?.length ? p.starts : null, grid = []; for (let s = shift[0]; s < shift[1]; s += STEP) grid.push(s);
-    for (const s of own || grid) {
-      if (s < shift[0] || s >= shift[1] || (!any && !(own && over) && s + duration > shift[1])) continue;
+    for (const s of new Set([...(own || grid), ...(over === 'all' ? busy.map(b => b.e) : [])])) {
+      if (s < shift[0] || s >= shift[1] || (!any && over !== 'all' && !(own && over) && s + duration > shift[1])) continue;
       if (minutesUntil(day, s, now) < lead) continue;
       if (busy.some(b => s < b.e && s + duration > b.s)) continue;
       if (!found.has(s)) found.set(s, []);
