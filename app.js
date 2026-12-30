@@ -1,6 +1,6 @@
-import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=7358b4ff';
-import { makeT } from './i18n.js?v=7358b4ff';
-import { heroArt } from './art.js?v=7358b4ff';
+import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=c0aa0c04';
+import { makeT } from './i18n.js?v=c0aa0c04';
+import { heroArt } from './art.js?v=c0aa0c04';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -104,10 +104,12 @@ export async function start(api, saved) {
   const half = (attr, v) => `<select ${attr}>${Array.from({ length: 37 }, (_, i) => 360 + i * 30).map(m => `<option value="${m}" ${m === v ? 'selected' : ''}>${hm(m)}</option>`).join('')}</select>`;
   // 營業時間：全店共用一份班表，存成一位「店裡」的美甲師，客人與店家都不會看到這個名字
   const seat = () => A.staff.find(p => p.active) || A.staff.find(p => !p.deleted) || A.staff[0];
-  const startsOf = sh => { const h = Object.values(sh); if (!h.length) return []; const lo = Math.min(...h.map(x => x[0])), hi = Math.max(...h.map(x => x[1])); return Array.from({ length: (hi - lo) / 30 }, (_, i) => lo + i * 30); };
+  // 手動輸入的時間：14:00、1400、14 都可以，用頓號、逗號或空白隔開
+  const parseTimes = v => [...new Set(v.normalize('NFKC').split(/[、,;\s]+/).filter(Boolean).map(x => { const m = x.match(/^(\d{1,2})(?::?([0-5]\d))?$/), n = m && +m[1] < 24 ? +m[1] * 60 + +(m[2] || 0) : -1; if (n < 0) throw fail('time', x); if (n % 30) throw fail('half', x); return n; }))].sort((a, b) => a - b);
+  const lateOf = (p, sh) => { const need = Math.min(...A.services.filter(x => x.active).map(x => x.duration || DEFAULT_MINUTES)), end = Math.max(0, ...Object.values(sh).map(x => x[1])), late = (p.starts || []).filter(m => m + need > end); return late.length ? `<p class="err" style="margin-top:8px">${t('startsLate', { x: late.map(hm).join('、'), n: dur(need) })}</p>` : ''; };
   const hoursView = () => { const p = seat() || { shifts: {}, off: [] }, open = p.active, def = Object.keys(p.shifts).length ? p.shifts : Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [d, [600, 1200]])), sh = open ? p.shifts : def; return `${open ? '' : `<p class="err" role="alert">${t('hoursTodo')}</p>`}<form class="ed" data-save="hours" data-id="${p.id || 0}">
     <div><h3>${t('mHours')}</h3><p class="soft">${t('hoursTip')}</p><div class="wk">${[1, 2, 3, 4, 5, 6, 0].map(d => `<div><label class="ck"><input type="checkbox" data-wd="${d}" ${sh[d] ? 'checked' : ''}>${t.wd(d)}</label>${half(`data-ws="${d}" aria-label="${t.wd(d)} ${t('from')}"`, sh[d]?.[0] ?? 600)}${half(`data-we="${d}" aria-label="${t.wd(d)} ${t('to')}"`, sh[d]?.[1] ?? 1200)}</div>`).join('')}</div></div>
-    <div><h3>${t('starts')}</h3><p class="soft">${t('startsTip')}</p><div class="row">${startsOf(sh).map(m => `<label class="ck"><input type="checkbox" data-st="${m}" ${!p.starts?.length || p.starts.includes(m) ? 'checked' : ''}>${hm(m)}</label>`).join('')}</div></div>
+    <div><h3>${t('starts')}</h3><p class="soft">${t('startsTip')}</p><input id="h-st" value="${(p.starts || []).map(hm).join('、')}" placeholder="10:00、14:00、18:30" aria-label="${t('starts')}" maxlength="400" autocomplete="off" style="max-width:640px">${lateOf(p, sh)}</div>
     <div><h3>${t('closedDays')}</h3><div class="row">${p.off.filter(d => d >= now().day).sort().map(d => `<label class="ck"><input type="checkbox" data-off="${d}" checked>${dayText(d)}</label>`).join('')}<label>${t('closedPh')}<input type="date" data-offnew min="${now().day}"></label></div></div>
     <div><button class="go">${t('save')}</button></div></form>`; };
   const staffView = () => A.staff.filter(p => !p.deleted).map(p => `<form class="ed" data-save="staff" data-id="${p.id}"><div class="form">${field(`n${p.id}`, t('nameZh'), p.name, 'data-f="name" required maxlength="40"')}${field(`v${p.id}`, t('nameVi'), p.name_vi, 'data-f="name_vi" maxlength="40"')}<label class="ck"><input type="checkbox" data-f="active" ${p.active ? 'checked' : ''}>${t('active')}</label></div>
@@ -274,7 +276,7 @@ export async function start(api, saved) {
     }
     if (k === 'hours') {
       if (Object.values(o.shifts).some(([a, z]) => z <= a)) throw fail('hours');
-      const st = [...f.querySelectorAll('[data-st]')], picked = st.filter(e => e.checked).map(e => +e.dataset.st); if (st.length && !picked.length) throw fail('starts'); o.starts = picked.length === st.length ? [] : picked;
+      o.starts = parseTimes(f.querySelector('#h-st').value); const hrs = Object.values(o.shifts), odd = o.starts.filter(m => !hrs.some(([a, z]) => m >= a && m < z)); if (hrs.length && odd.length) throw fail('outside', odd.map(hm).join('、'));
       await api.save('staff', { ...o, id: seat()?.id, name: A.shop.name, name_vi: '', active: true, deleted: false, service_ids: A.services.filter(x => !x.deleted).map(x => x.id) }); S.err = ''; savedForm = formKey(f); await loadAdmin(); return toast(t('saved'));
     }
     await api.save(k, o); S.err = ''; savedForm = formKey(f); await loadAdmin(); toast(t('saved'));
