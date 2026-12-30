@@ -1,6 +1,6 @@
-import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=f1cec4fa';
-import { makeT } from './i18n.js?v=f1cec4fa';
-import { heroArt } from './art.js?v=f1cec4fa';
+import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=6a1c8f00';
+import { makeT } from './i18n.js?v=6a1c8f00';
+import { heroArt } from './art.js?v=6a1c8f00';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
