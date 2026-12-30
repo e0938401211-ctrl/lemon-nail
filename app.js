@@ -1,6 +1,6 @@
-import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=0c5e79ea';
-import { makeT } from './i18n.js?v=0c5e79ea';
-import { heroArt } from './art.js?v=0c5e79ea';
+import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=7358b4ff';
+import { makeT } from './i18n.js?v=7358b4ff';
+import { heroArt } from './art.js?v=7358b4ff';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -218,7 +218,7 @@ export async function start(api, saved) {
       if (miss.length) throw fail('required', miss.join('、'));
       try { S.found = await api.book({ serviceId: s.service, styleId: null, staffId: s.staff || null, day: s.day, s: s.s, name: f['f-name'].trim(), phone: f['f-phone'].trim(), note: (f['f-note'] || '').trim(), lang: S.lang }); }
       catch (e) { if (e.code === 'slot_taken') await loadSlots(); throw e; }
-      S.err = ''; S.sel = { day: s.day }; S.form = { 'q-code': S.found.code, 'q-phone': S.found.phone }; S.slots = [];
+      S.err = ''; S.sel = { day: s.day }; S.form = { 'q-code': S.found.code, 'q-phone': S.found.phone }; await loadSlots().catch(() => { S.slots = []; });
       dialog(S.found.status === 'pending' ? 'pay' : 'done', S.found);
     },
     payOpen() { dialog('pay', S.found); },
