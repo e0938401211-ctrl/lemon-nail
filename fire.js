@@ -1,7 +1,7 @@
 // 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
-import * as fb from './fb.js?v=83918c73';
-import { slotsFor, pickStaff, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=83918c73';
-import shopData from './shop-data.js?v=83918c73';
+import * as fb from './fb.js?v=ced2161e';
+import { slotsFor, pickStaff, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=ced2161e';
+import shopData from './shop-data.js?v=ced2161e';
 
 // 後台只輸入密碼，帳號固定是這個（不是真的信箱）；firestore.rules 也用它認店主
 const OWNER = 'owner@lemon-nail.firebaseapp.com';
@@ -42,7 +42,7 @@ export function makeFire(config) {
   /* 時段：days/{日期_美甲師} 只記「哪些半小時已被占用」，不含任何客人資料 */
   const busyOf = d => (d.exists() ? d.data().busy : []);
   const shortest = () => byId(live.shop.services).filter(x => x.active).sort((a, b) => a.n - b.n)[0]?.id; // 還沒選服務時，用最短的服務算時間
-  const taken = (id, day, busy, minus) => { const own = minus?.key === `${day}_${id}` ? minus.slots : []; return busy.filter(s => !own.includes(s)).map(s => ({ staff_id: id, day, s, e: s + tick, status: 'confirmed' })); };
+  const taken = (id, day, busy, minus) => { const own = minus?.key === `${day}_${id}` ? minus.slots : []; return busy.filter(s => !own.includes(s)).map(s => ({ staff_id: id, day, s, e: s + (tick === 10 && s % 30 === 0 && !busy.includes(s - 10) && !busy.includes(s + 10) ? 30 : tick), status: 'confirmed' })); }; // 還沒換格式的舊預約，一格是 30 分鐘
   function dayOpen({ serviceId, staffId, day }, minus) { // 只用已經在手邊的資料，畫月曆時一次要問很多天
     const sv = live.shop.services[serviceId || shortest()], team = byId(live.shop.staff); if (!sv) return false;
     const busy = team.filter(p => p.active).flatMap(p => taken(p.id, day, live.days?.[`${day}_${p.id}`] || [], minus));
