@@ -1,7 +1,7 @@
 // 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
-import * as fb from './fb.js?v=be091462';
-import { slotsFor, pickStaff, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=be091462';
-import shopData from './shop-data.js?v=be091462';
+import * as fb from './fb.js?v=f1cec4fa';
+import { slotsFor, pickStaff, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=f1cec4fa';
+import shopData from './shop-data.js?v=f1cec4fa';
 
 // 後台只輸入密碼，帳號固定是這個（不是真的信箱）；firestore.rules 也用它認店主
 const OWNER = 'owner@lemon-nail.firebaseapp.com';
@@ -17,7 +17,7 @@ export function makeFire(config) {
   const app = fb.initializeApp(config), auth = fb.getAuth(app), db = fb.getFirestore(app);
   const at = (c, id) => fb.doc(db, c, id);
   const live = { shop: null, styles: [], bookings: [], from: null, address: '', income: [], incomeErr: '', days: null }, listeners = new Set();
-  let timer, stopBookings, last = null, owner = null;
+  let timer, stopBookings, owner = null;
   const changed = () => { clearTimeout(timer); timer = setTimeout(() => listeners.forEach(f => f()), 150); };
   const ready = new Promise(ok => { const stop = fb.onAuthStateChanged(auth, () => { stop(); ok(); }); });
   const first = (ref, use) => new Promise((ok, no) => { setTimeout(() => no(err('net')), 15000); fb.onSnapshot(ref, s => { use(s); ok(); changed(); }, no); }); // 連不上時 Firebase 會一直重試，15 秒後先告訴使用者
@@ -77,6 +77,38 @@ export function makeFire(config) {
     if (!slot) throw err('slot_taken');
     const staff_id = pickStaff(slot.staff, busy, q.day), e = q.s + sv.n * STEP, code = codeOf();
     return view(await commit(`${code}_${phone}`, old => { if (old) throw err('slot_taken'); return { no: Date.now(), code, phone, uid, name: q.name.slice(0, 60), note: (q.note || '').slice(0, 300), lang: q.lang === 'vi' ? 'vi' : 'zh', day: q.day, s: q.s, e, slots: steps(q.s, e), key: `${q.day}_${staff_id}`, staff_id, service_id: q.serviceId, style_id: q.styleId || null, price: sv.price, price_text: sv.price_text || '', status: 'confirmed' }; }));
+  }
+  /* 用手機查預約：phones/{手機}/items 只放日期、時間、服務。這支手機自己約的會記住代碼，才看得到地址、能改期和取消 */
+  const seen = {}, MINE = 'lemon-mine';
+  const kept = () => { try { return JSON.parse(localStorage.getItem(MINE)) || []; } catch { return []; } };
+  const keep = b => { try { localStorage.setItem(MINE, JSON.stringify([{ code: b.code, phone: b.phone }, ...kept().filter(x => x.code !== b.code)].slice(0, 10))); } catch { /* 無痕模式存不了也沒關係 */ } };
+  const card = b => ({ no: b.no, day: b.day, s: b.s, e: b.e, service_id: b.service_id, status: b.status, key: b.key });
+  const share = b => fb.setDoc(fb.doc(db, 'phones', b.phone, 'items', String(b.no)), card(b)).catch(() => {}); // 失敗不影響預約，店家打開後台時會補上
+  const upcoming = b => b.day >= now().day && ['confirmed', 'arrived'].includes(b.status);
+  async function byPhone(input) {
+    const phone = input ? phoneOf(input) : '', own = [];
+    for (const x of kept().filter(k => !phone || k.phone === phone)) { try { const b = seen[x.code] = await read(x.code, x.phone); if (upcoming(b)) own.push(await withAddress(view(b))); } catch { /* 已不存在 */ } }
+    let rest = [];
+    if (phone) {
+      try { rest = await new Promise((ok, no) => { const wait = setTimeout(() => no(err('net')), 15000), stop = fb.onSnapshot(fb.collection(db, 'phones', phone, 'items'), s => { clearTimeout(wait); setTimeout(() => stop()); ok(s.docs.map(d => d.data())); }, e => { clearTimeout(wait); no(e); }); }); } catch (e) { if (!own.length) throw e.code === 'permission-denied' ? err('lookup') : e; }
+      rest = rest.filter(b => upcoming(b) && !own.some(o => o.no === b.no)).map(b => ({ ...b, id: b.no, lite: true, deposit: 0 }));
+      if (!own.length && !rest.length) throw err('no_phone');
+    }
+    return [...own, ...rest].sort((a, b) => (a.day + String(a.s).padStart(4, '0') < b.day + String(b.s).padStart(4, '0') ? -1 : 1));
+  }
+  // 店家打開後台時，把查詢用的資料對齊：新的補上，過期或取消的刪掉
+  let syncing = false;
+  async function syncPhones() {
+    if (syncing) return; syncing = true;
+    let done = {}; try { done = JSON.parse(localStorage.getItem('lemon-sync')) || {}; } catch { /* 重新對一次 */ }
+    const next = {};
+    try {
+      for (const b of live.bookings) {
+        const on = upcoming(b), sig = on ? Object.values(card(b)).join('|') : 'x'; if (done[b.no] === sig) { next[b.no] = sig; continue; }
+        const ref = fb.doc(db, 'phones', b.phone, 'items', String(b.no)); if (on) await fb.setDoc(ref, card(b)); else await fb.deleteDoc(ref); next[b.no] = sig;
+      }
+      localStorage.setItem('lemon-sync', JSON.stringify(next));
+    } catch { /* 規則還沒更新時先略過，下次再試 */ } finally { syncing = false; }
   }
   async function moveTo(id, old, { day, s }, shop) {
     const { slots } = await free({ serviceId: old.service_id, staffId: old.staff_id, day, shop }, old); if (!slots.some(x => x.s === s)) throw err('slot_taken');
@@ -140,14 +172,14 @@ export function makeFire(config) {
   const api = {
     load: async () => { if (document.body.dataset.view === 'admin') { await ready; if (!isStaffUser()) return null; } await loadShop(); if (!live.shop) { if (document.body.dataset.view === 'admin') return null; throw err('not_open'); } return pub(); },
     // 客人選服務時就先在背景登入，送出時比較快
-    slots: async q => { if (q.serviceId && document.body.dataset.view !== 'admin') visitor().catch(() => {}); return (await free(q, q.skip && (last?.code === q.skip ? last : live.bookings.find(b => b.code === q.skip)))).slots; },
-    dayOpen: q => dayOpen(q, q.skip && last?.code === q.skip ? last : null),
-    book: async q => { const b = await create(q, false); last = b; return withAddress(b); }, pay: async b => b,
-    find: async (code, phone) => { last = await read(code, phone); return withAddress(view(last)); },
-    cancel: async (code, phone) => { const b = await commit(idOf(code, phone), x => { if (x?.status !== 'confirmed' || minutesUntil(x.day, x.s, now()) <= 0) throw err('state'); return { ...x, status: 'cancelled' }; }); return view(b); },
-    move: async (code, phone, q) => moveTo(idOf(code, phone), await read(code, phone), q, false),
+    slots: async q => { if (q.serviceId && document.body.dataset.view !== 'admin') visitor().catch(() => {}); return (await free(q, q.skip && (seen[q.skip] || live.bookings.find(b => b.code === q.skip)))).slots; },
+    dayOpen: q => dayOpen(q, seen[q.skip] || null),
+    book: async q => { const b = await create(q, false); seen[b.code] = b; keep(b); share(b); return withAddress(b); }, pay: async b => b,
+    find: async (code, phone) => { seen[code] = await read(code, phone); return withAddress(view(seen[code])); },
+    cancel: async (code, phone) => { const b = await commit(idOf(code, phone), x => { if (x?.status !== 'confirmed' || minutesUntil(x.day, x.s, now()) <= 0) throw err('state'); return { ...x, status: 'cancelled' }; }); share(b); return view(b); }, byPhone,
+    move: async (code, phone, q) => { await moveTo(idOf(code, phone), await read(code, phone), q, false); share(await read(code, phone)); },
     admin: async day => {
-      if (!await asOwner()) return null; await loadShop(); if (!live.shop.reserve) await setReserve(shopData.shop.reserve); await follow(day); followIncome();
+      if (!await asOwner()) return null; await loadShop(); if (!live.shop.reserve) await setReserve(shopData.shop.reserve); await follow(day); followIncome(); syncPhones();
       const [a, z] = monthRange(day), all = live.bookings.map(view).sort((x, y) => x.s - y.s), p = pub();
       return { ...p, shop: { ...p.shop, address: live.address }, bookings: all.filter(b => b.day === day), month: all.filter(b => b.day >= a && b.day <= z), todo: [], income: live.income, incomeErr: live.incomeErr };
     },

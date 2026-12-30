@@ -104,6 +104,18 @@ service cloud.firestore {
           resource == null ? [].toSet() : resource.data.busy.toSet(),
           request.resource.data.busy.toSet()));
     }
+    // 只用手機查詢：知道號碼只看得到日期、時間、服務；沒有名字、地址、預約代碼，也不能取消。內容必須和真正的預約一致
+    match /phones/{phone}/items/{id} {
+      function booking() { return get(/databases/$(db)/documents/bookings/$(get(/databases/$(db)/documents/tickets/$(request.resource.data.key)).data.id)).data; }
+      allow read: if true;
+      allow delete: if isOwner();
+      allow create, update: if isOwner() || (signedIn()
+        && request.resource.data.keys().hasOnly(['no', 'day', 's', 'e', 'service_id', 'status', 'key'])
+        && booking().phone == phone && string(booking().no) == id && booking().no == request.resource.data.no
+        && booking().day == request.resource.data.day && booking().s == request.resource.data.s && booking().e == request.resource.data.e
+        && booking().service_id == request.resource.data.service_id && booking().status == request.resource.data.status
+        && booking().key == request.resource.data.key);
+    }
     match /tickets/{key} { allow create, update: if signedIn() && request.resource.data.keys().hasOnly(['id']) && request.resource.data.id is string; }
   }
 }

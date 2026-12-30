@@ -1,6 +1,6 @@
-import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=be091462';
-import { makeT } from './i18n.js?v=be091462';
-import { heroArt } from './art.js?v=be091462';
+import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=f1cec4fa';
+import { makeT } from './i18n.js?v=f1cec4fa';
+import { heroArt } from './art.js?v=f1cec4fa';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -64,7 +64,15 @@ export async function start(api, saved) {
   }
   const solo = () => data.staff.filter(p => p.active).length <= 1; // 只有一位美甲師時，客人不必選
   const facts = b => `<dl><dt>${t('time')}</dt><dd>${when(b)}</dd><dt>${t('service')}</dt><dd>${esc(t.nm(svc(b.service_id)))}</dd>${b.style_id && sty(b.style_id) ? `<dt>${t('style')}</dt><dd>${esc(t.nm(sty(b.style_id)))}</dd>` : ''}${api.hours || (solo() && S.view !== 'admin') ? '' : `<dt>${t('tech')}</dt><dd>${esc(t.nm(per(b.staff_id)))}</dd>`}${b.address ? `<dt>${t('address')}</dt><dd>${esc(b.address)}</dd>` : ''}${cost(b) ? `<dt>${t('price')}</dt><dd>${cost(b)}</dd>` : ''}${b.deposit ? `<dt>${t('d_' + b.deposit_status)}</dt><dd>${nt(b.deposit)}</dd>` : ''}</dl>`;
+  // 只用手機查詢；這支手機自己約的可以改期、取消，別支手機查到的只看得到時間和服務
+  function phoneView() {
+    const list = S.list || [], live = b => ['pending', 'confirmed'].includes(b.status) && minutesUntil(b.day, b.s, now()) > 0;
+    return `<section><div class="wrap"><div class="mine steps"><div><h2>${t('findTitle')}</h2><div class="form">${field('q-phone', t('phone'), S.form['q-phone'], 'type="tel" autocomplete="tel" maxlength="20"')}<div style="align-self:end">${btn('find', '', t('find'), 'go')}</div></div></div>
+    ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}${list.map((b, i) => `<div class="card"><div class="row sp"><span class="big">${dayText(b.day)} ${hm(b.s)}</span><b>${t('s_' + b.status)}</b></div>${facts(b)}
+      ${b.lite ? `<p class="soft">${t('liteTip')}</p>` : live(b) ? `<div class="row">${btn('moveOpen', i, t('move'))}${btn('cancelAsk', i, t('cancel'), 'warn')}</div>` : ''}</div>`).join('')}</div></div></section>`;
+  }
   function mineView() {
+    if (api.byPhone) return phoneView();
     const b = S.found, live = b && ['pending', 'confirmed'].includes(b.status) && minutesUntil(b.day, b.s, now()) > 0;
     return `<section><div class="wrap"><div class="mine steps"><div><h2>${t('findTitle')}</h2><div class="form">${field('q-code', t('code'), S.form['q-code'], 'autocapitalize="characters" autocomplete="off" maxlength="8"')}${field('q-phone', t('phone'), S.form['q-phone'], 'type="tel" autocomplete="tel" maxlength="20"')}${btn('find', '', t('find'), 'go')}</div></div>
     ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}${b ? `<div class="card"><div class="row sp"><span class="big">${esc(b.code)}</span><b>${t('s_' + b.status)}</b></div>${facts(b)}
@@ -163,7 +171,7 @@ export async function start(api, saved) {
       return `<h2>${t('install')}</h2><p>${t('installSub')}</p>${api.demo && !api.installable ? `<p class="soft">${t('installDemo')}</p>` : ''}${inApp ? `<p class="err">${t('inapp')}</p>${/\bLine\//i.test(ua) ? `<p><a href="${esc(out)}">${t('openOut')}</a></p>` : ''}` : ''}${prompter ? `<div>${btn('installNow', '', t('installNow'), 'go')}</div>` : list.join('')}${S.view === 'admin' ? `<p class="soft">${t('reLogin')}</p>` : ''}<div>${btn('close', '', t('close'))}</div>`;
     },
     pay: b => `<h2>${t('payTitle')}</h2><p class="big">${nt(b.deposit)}</p><p>${t('payHold')}</p>${api.demo ? `<p class="soft">${t('payDemo')}</p>` : ''}<div class="row">${btn('pay', '', t('payBtn'), 'go')}${btn('close', '', t('later'))}</div>`,
-    done: b => `<h2>${t('doneTitle')}</h2><div><span class="soft">${t('code')}</span><p class="big">${esc(b.code)}</p></div>${facts(b)}<p class="soft">${t('doneTip')}${shop.has_line ? ` ${t('lineTip')}` : ''}</p><div class="row">${btn('see', '', t('see'), 'go')}${btn('again', '', t('again'))}</div>`,
+    done: b => `<h2>${t('doneTitle')}</h2>${api.byPhone ? '' : `<div><span class="soft">${t('code')}</span><p class="big">${esc(b.code)}</p></div>`}${facts(b)}<p class="soft">${t(api.byPhone ? 'donePhone' : 'doneTip')}${shop.has_line ? ` ${t('lineTip')}` : ''}</p><div class="row">${btn('see', '', t('see'), 'go')}${btn('again', '', t('again'))}</div>`,
     hide: b => `<h2>${b ? t('delAsk', { x: esc(b.name) }) : t('hideAllAsk', { n: A.todo.length })}</h2><p>${t('hideTip')}</p><div class="row">${btn('hide', b ? b.id : '', t(b ? 'delete' : 'delAll'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     clear: () => `<h2>${t('clearAsk')}</h2><p>${t('clearTip')}</p><div class="row">${btn('clear', '', t('clearBtn'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     force: ({ kind, item }) => `<h2>${t('forceAsk', { x: esc(t.nm(item)) })}</h2><p>${t('forceTip')}</p><div class="row">${btn('del', `${kind}:${item.id}:1`, t('forceBtn'), 'warn')}${btn('close', '', t('keep'))}</div>`,
@@ -209,11 +217,12 @@ export async function start(api, saved) {
   }
   async function loadAdmin(day = A?.day || now().day) { A = await api.admin(day); if (A) A.day = day; }
   const reload = async () => { const d = await api.load(); if (d) { shop = d.shop; data = d; } };
-  const refound = async () => { S.found = await api.find(S.found.code, S.found.phone); };
+  const relist = () => { S.list = S.list?.map(x => (x.code && x.code === S.found.code ? S.found : x)); };
+  const refound = async () => { S.found = await api.find(S.found.code, S.found.phone); relist(); };
 
   const ACT = {
     install() { dialog('install'); }, async installNow() { const p = prompter; prompter = null; p.prompt(); await p.userChoice; dialog(); },
-    lang(v) { S.lang = v; }, async view(v) { S.err = ''; S.view = v; if (v === 'admin') await loadAdmin(); else { await reload(); await loadSlots(); } if (location.hash.slice(1) !== v) history.replaceState(null, '', `#${v}`); scrollTo(0, 0); },
+    lang(v) { S.lang = v; }, async view(v) { S.err = ''; S.view = v; if (v === 'admin') await loadAdmin(); else { await reload(); await loadSlots(); if (v === 'mine' && api.byPhone) S.list = await api.byPhone('').catch(() => []); } if (location.hash.slice(1) !== v) history.replaceState(null, '', `#${v}`); scrollTo(0, 0); },
     jump(v) { document.getElementById(v).scrollIntoView({ behavior: 'smooth' }); },
     async service(v) { S.sel.service = +v; if (S.sel.staff && !per(S.sel.staff).service_ids.includes(+v)) S.sel.staff = null; await loadSlots(); },
     async staff(v) { S.sel.staff = +v || null; await loadSlots(); }, async day(v) { delete months.day; S.sel.day = v; await loadSlots(); }, time(v) { S.sel.s = +v; S.err = ''; },
@@ -228,9 +237,9 @@ export async function start(api, saved) {
     payOpen() { dialog('pay', S.found); },
     async pay() { const b = await api.pay(S.found); if (b) { S.found = b; dialog('done', b); } },
     close() { dialog(); }, async see() { dialog(); await ACT.view('mine'); }, async again() { dialog(); await ACT.view('book'); },
-    async find() { S.found = null; S.found = await api.find((S.form['q-code'] || '').trim().toUpperCase(), (S.form['q-phone'] || '').trim()); S.err = ''; },
-    cancelAsk() { dialog('cancel', S.found); }, async cancel() { S.found = await api.cancel(S.found.code, S.found.phone); dialog(); },
-    async moveOpen() { await ACT.mday(S.found.day, { b: S.found, shop: false }); }, async amove(v) { const b = bookingOf(+v); await ACT.mday(b.day, { b, shop: true }); },
+    async find() { if (api.byPhone) { const p = (S.form['q-phone'] || '').trim(); S.list = []; if (!p) throw fail('required', t('phone')); S.list = await api.byPhone(p); S.err = ''; return; } S.found = null; S.found = await api.find((S.form['q-code'] || '').trim().toUpperCase(), (S.form['q-phone'] || '').trim()); S.err = ''; },
+    cancelAsk(v) { if (v) S.found = S.list[+v]; dialog('cancel', S.found); }, async cancel() { S.found = await api.cancel(S.found.code, S.found.phone); relist(); dialog(); },
+    async moveOpen(v) { if (v) S.found = S.list[+v]; await ACT.mday(S.found.day, { b: S.found, shop: false }); }, async amove(v) { const b = bookingOf(+v); await ACT.mday(b.day, { b, shop: true }); },
     cmonth(v) { const [a, m] = v.split(':'); months[a] = m; if (a !== 'day') dialog(dlg.kind, dlg.arg); },
     async mday(v, ctx = dlg.arg) { delete months.mday; dialog('move', { b: ctx.b, shop: ctx.shop, day: v, slots: await api.slots({ serviceId: ctx.b.service_id, staffId: ctx.b.staff_id, day: v, skip: ctx.b.code }) }); },
     async mtime(v) { const { b, shop: byShop, day } = dlg.arg; if (byShop) { await api.adminMove(b.id, { day, s: +v }); await loadAdmin(day); } else { await api.move(b.code, b.phone, { day, s: +v }); await refound(); } dialog(); toast(t('saved')); },
