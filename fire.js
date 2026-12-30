@@ -1,7 +1,7 @@
 // 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
-import * as fb from './fb.js?v=ac1e3300';
-import { slotsFor, pickStaff, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=ac1e3300';
-import shopData from './shop-data.js?v=ac1e3300';
+import * as fb from './fb.js?v=f0fb5b8d';
+import { slotsFor, pickStaff, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=f0fb5b8d';
+import shopData from './shop-data.js?v=f0fb5b8d';
 
 // 後台只輸入密碼，帳號固定是這個（不是真的信箱）；firestore.rules 也用它認店主
 const OWNER = 'owner@lemon-nail.firebaseapp.com';
@@ -142,6 +142,24 @@ export function makeFire(config) {
     try { await fb.runTransaction(db, async tx => { const s = await tx.get(ref); tx.set(ref, { m, items: change(s.exists() ? s.data().items : []) }); }); } catch (e) { throw e.code === 'permission-denied' ? err('rules') : e; }
     if (live.incomeErr) { stopIncome?.(); stopIncome = null; followIncome(); }
   }
+  /* 預約表上填的實收金額：只存在營收（owner）裡，不寫進預約，因為客人讀得到自己的預約。一筆預約最多一個金額，amount 0 = 拿掉 */
+  async function putPay(no, item) {
+    const months = [...new Set([...live.income.filter(x => x.no === no).map(x => x.day.slice(0, 7)), ...(item ? [item.day.slice(0, 7)] : [])])]; if (!months.length) return;
+    try {
+      await fb.runTransaction(db, async tx => {
+        const refs = months.map(m => at('owner', `income-${m}`)), got = []; for (const r of refs) got.push(await tx.get(r));
+        got.forEach((s, i) => tx.set(refs[i], { m: months[i], items: [...(s.exists() ? s.data().items : []).filter(x => x.no !== no), ...(item && item.day.slice(0, 7) === months[i] ? [item] : [])] }));
+      });
+    } catch (e) { throw e.code === 'permission-denied' ? err('rules') : e; }
+  }
+  const setPay = async (no, amount) => { const [, b] = mine(no); await putPay(no, amount ? { id: `b${no}`, no, day: b.day, amount, note: b.name } : null); };
+  // 預約改期，金額跟著換日期；取消或未到就不算
+  const payNow = () => live.income.flatMap(x => { const b = x.no && live.bookings.find(k => k.no === x.no); return !b ? [x] : ['cancelled', 'no_show'].includes(b.status) ? [] : [{ ...x, day: b.day }]; });
+  let tidying = false;
+  async function tidyPay() {
+    if (tidying) return; tidying = true;
+    try { for (const x of live.income.filter(k => k.no)) { const b = live.bookings.find(k => k.no === x.no); if (!b) continue; if (['cancelled', 'no_show'].includes(b.status)) await putPay(x.no, null); else if (b.day !== x.day) await putPay(x.no, { ...x, day: b.day }); } } catch { /* 下次打開再整理 */ } finally { tidying = false; }
+  }
   // 舊的預約原本每 30 分鐘記一格，換成 10 分鐘一格
   async function refine() {
     if (tick !== 10) return;
@@ -190,12 +208,12 @@ export function makeFire(config) {
     cancel: async (code, phone) => { const b = await commit(idOf(code, phone), x => { if (x?.status !== 'confirmed' || minutesUntil(x.day, x.s, now()) <= 0) throw err('state'); return { ...x, status: 'cancelled' }; }); share(b); return view(b); }, byPhone,
     move: async (code, phone, q) => { await moveTo(idOf(code, phone), await read(code, phone), q, false); share(await read(code, phone)); },
     admin: async day => {
-      if (!await asOwner()) return null; await loadShop(); if (!live.shop.reserve) await setReserve(shopData.shop.reserve); await follow(day); followIncome(); await refine(); syncPhones();
+      if (!await asOwner()) return null; await loadShop(); if (!live.shop.reserve) await setReserve(shopData.shop.reserve); await follow(day); followIncome(); await refine(); syncPhones(); tidyPay();
       const [a, z] = monthRange(day), all = live.bookings.map(view).sort((x, y) => x.s - y.s), p = pub();
-      return { ...p, shop: { ...p.shop, address: live.address }, bookings: all.filter(b => b.day === day), month: all.filter(b => b.day >= a && b.day <= z), todo: [], tomorrow: all.filter(b => b.day === addDays(now().day, 1) && b.status === 'confirmed'), income: live.income, incomeErr: live.incomeErr };
+      return { ...p, shop: { ...p.shop, address: live.address }, bookings: all.filter(b => b.day === day), month: all.filter(b => b.day >= a && b.day <= z), todo: [], tomorrow: all.filter(b => b.day === addDays(now().day, 1) && b.status === 'confirmed'), income: payNow(), incomeErr: live.incomeErr };
     },
     login: async (_, password) => { if (weak(password)) throw err('weak'); await ready; try { await fb.signInWithEmailAndPassword(auth, OWNER, password); } catch (e) { throw /too-many|network/.test(e.code) ? e : err('password'); } },
-    addIncome: ({ day, amount, note }) => editIncome(day, l => [...l, { id: `${Date.now()}${codeOf()}`, day, amount, note }]), delIncome: ({ id, day }) => editIncome(day, l => l.filter(x => x.id !== id)),
+    addIncome: ({ day, amount, note }) => editIncome(day, l => [...l, { id: `${Date.now()}${codeOf()}`, day, amount, note }]), setPay, delIncome: ({ id, day, no }) => no ? putPay(no, null) : editIncome(day, l => l.filter(x => x.id !== id)),
     logout: async () => { stopBookings?.(); stopIncome?.(); stopIncome = null; live.income = []; live.from = owner = null; live.bookings = []; await fb.signOut(auth); },
     // 記下提醒的是哪一天，客人改期後就會重新變成未提醒
     remind: async no => { const [id, b] = mine(no); await fb.updateDoc(at('bookings', id), { reminded: b.day }); },

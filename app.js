@@ -1,6 +1,6 @@
-import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=ac1e3300';
-import { makeT } from './i18n.js?v=ac1e3300';
-import { heroArt } from './art.js?v=ac1e3300';
+import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=f0fb5b8d';
+import { makeT } from './i18n.js?v=f0fb5b8d';
+import { heroArt } from './art.js?v=f0fb5b8d';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -99,7 +99,10 @@ export async function start(api, saved) {
   const PX = 1.2; // 每分鐘幾個像素（72px = 1 小時）
   const todoBox = () => `${A.todo.length ? `<div class="todo"><div class="row sp"><b>${t('todo')}（${A.todo.length}）</b>${btn('hideAsk', '', t('delAll'), 'warn')}</div><div class="list">${A.todo.map(b => `<div class="row sp"><span>${esc(b.name)} · ${dayText(b.day)} · ${nt(b.deposit)} · ${t('d_' + b.deposit_status)}</span><span class="row">${b.deposit_status === 'refund_due' ? btn('dep', `${b.id}:refunded`, t('markRefunded')) : btn('dep', `${b.id}:used`, t('markUsed')) + btn('dep', `${b.id}:refund_due`, t('toRefund'))}${btn('hideAsk', b.id, t('delete'), 'warn')}</span></div>`).join('')}</div></div>` : ''}`;
   const clearBox = () => `${api.clear ? `<div style="margin-top:20px">${btn('clearAsk', '', t('clearBtn'), 'warn')}</div>` : ''}`;
-  const kpi = live => `<div class="row kpi"><span><b>${live.length}</b>${t('booked')}</span><span><b>${nt(live.reduce((x, b) => x + b.price, 0))}</b>${t('expected')}</span>${btn('walkOpen', '', t('addWalk'), 'go')}</div>`;
+  const payOf = b => A.income?.find(x => x.no === b.id);
+  // 每筆預約的實收金額，只有店家看得到，會自動算進營收
+  const payBox = list => (!api.setPay || !list.length ? '' : `<div class="pays"><b>${t('payTitle')}</b><p class="soft">${t('payTip')}</p>${list.map(b => { const v = payOf(b)?.amount; return `<form class="row" data-save="pay" data-id="${b.id}"><span>${hm(b.s)} · ${esc(b.name)}</span><input id="pay-${b.id}" data-f="amount" value="${v ?? ''}" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="${t('payPh')}" aria-label="${hm(b.s)} ${esc(b.name)} ${t('amount')}"><button class="go">${t('save')}</button></form>`; }).join('')}</div>`);
+  const kpi = live => `<div class="row kpi"><span><b>${live.length}</b>${t('booked')}</span><span><b>${nt(api.setPay ? live.reduce((x, b) => x + (payOf(b)?.amount || 0), 0) : live.reduce((x, b) => x + b.price, 0))}</b>${t(api.setPay ? 'mIncome' : 'expected')}</span>${btn('walkOpen', '', t('addWalk'), 'go')}</div>`;
   /* ---------- 前一天提醒 ---------- */
   const handle = n => n.match(/@([\w.]{1,30})/)?.[1];
   const remText = b => { const l = b.lang === 'vi' ? 'vi' : 'zh', keep = S.lang, k = makeT(l); S.lang = l; const old = t; t = k; const day = dayText(b.day); t = old; S.lang = keep; return k('remMsg', { d: day, h: hm(b.s), n: A.shop.name }); };
@@ -126,11 +129,11 @@ export async function start(api, saved) {
     const block = (a, b, label = '') => (b > a ? `<div class="closed" style="top:${y(a)}px;height:${(b - a) * PX}px">${label}</div>` : '');
     return `<div class="row sp" style="margin-bottom:14px"><div class="row">${btn('monthView', '', t('wholeM'))}${btn('aday', addDays(A.day, -1), '←', '', 'aria-label="−1"')}<h2>${dayText(A.day)}</h2>${btn('aday', addDays(A.day, 1), '→', '', 'aria-label="+1"')}${A.day === n.day ? '' : btn('aday', n.day, t('today'))}</div>
       ${kpi(live)}</div>
-      ${todoBox()}
+      ${todoBox()}${payBox(live)}
       <div class="cal" style="--n:${team.length || 1};--h:${(to - from) * PX}"><div class="hd"></div>${team.map(p => `<div class="hd">${esc(t.nm(p))}</div>`).join('')}
       <div class="hrs">${Array.from({ length: (to - from) / 60 - 1 }, (_, i) => `<span style="top:${(i + 1) * 60 * PX}px">${hm(from + (i + 1) * 60)}</span>`).join('')}</div>
       ${team.map((p, i) => `<div class="lane">${shifts[i] ? block(from, shifts[i][0]) + block(shifts[i][1], to) : block(from, to, t('dayoff'))}${A.day === n.day && n.min > from && n.min < to ? `<div class="nowl" style="top:${y(n.min)}px"></div>` : ''}
-        ${list.filter(b => b.staff_id === p.id && [...LIVE, 'no_show'].includes(b.status)).map(b => btn('open', b.id, `<b>${hm(b.s)} ${esc(b.name)}</b><span>${esc(t.nm(svc(b.service_id)))}</span>${t('s_' + b.status)}`, `bk ${b.status}`, `style="top:${y(b.s) + 1}px;height:${(b.e - b.s) * PX - 3}px"`)).join('')}</div>`).join('')}</div>${clearBox()}`;
+        ${list.filter(b => b.staff_id === p.id && [...LIVE, 'no_show'].includes(b.status)).map(b => btn('open', b.id, `<b>${hm(b.s)} ${esc(b.name)}</b><span>${esc(t.nm(svc(b.service_id)))}</span>${t('s_' + b.status)}${payOf(b) ? ` · ${nt(payOf(b).amount)}` : ''}`, `bk ${b.status}`, `style="top:${y(b.s) + 1}px;height:${(b.e - b.s) * PX - 3}px"`)).join('')}</div>`).join('')}</div>${clearBox()}`;
   }
   const half = (attr, v) => `<select ${attr}>${Array.from({ length: 37 }, (_, i) => 360 + i * 30).map(m => `<option value="${m}" ${m === v ? 'selected' : ''}>${hm(m)}</option>`).join('')}</select>`;
   // 營業時間：全店共用一份班表，存成一位「店裡」的美甲師，客人與店家都不會看到這個名字
@@ -163,14 +166,14 @@ export async function start(api, saved) {
   // 營收：店家手動記帳，這裡只做加總
   const sum = l => l.reduce((n, x) => n + x.amount, 0);
   function incomeView() {
-    const today = now().day, m = S.inc || today.slice(0, 7), y = m.slice(0, 4), first = `${m}-01`, mon = addDays(today, -((weekday(today) + 6) % 7)), all = A.income;
+    const today = now().day, m = S.inc || today.slice(0, 7), y = m.slice(0, 4), first = `${m}-01`, mon = addDays(today, -((weekday(today) + 6) % 7)), all = A.income.filter(x => x.day <= today), later = A.income.filter(x => x.day > today);
     const list = all.filter(x => x.day.slice(0, 7) === m).sort((a, b) => (a.day === b.day ? (a.id < b.id ? 1 : -1) : a.day < b.day ? 1 : -1));
     const days = Array.from({ length: 31 }, (_, i) => addDays(first, i)).filter(d => d.slice(0, 7) === m).map(d => ({ d, v: sum(list.filter(x => x.day === d)) })), top = Math.max(1, ...days.map(x => x.v)), open = days.filter(x => x.v).length;
     const year = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`).map(k => ({ k, v: sum(all.filter(x => x.day.slice(0, 7) === k)) })), ytop = Math.max(1, ...year.map(x => x.v));
     const box = (label, l) => `<div><span>${label}</span><b>${nt(sum(l))}</b></div>`, go = n => addDays(first, n < 0 ? -1 : 31).slice(0, 7);
     if (A.incomeErr) return `<p class="err" role="alert">${t(`e_${A.incomeErr}`)}</p>`;
     return `<form class="ed" data-save="income" data-id="0"><div class="form">${field('in-d', t('date'), S.incDay || today, `type="date" data-f="day" required max="${today}"`)}${field('in-a', t('amount'), '', 'data-f="amount" required inputmode="numeric" maxlength="14" autocomplete="off"')}${field('in-n', t('note'), '', 'data-f="note" maxlength="100" autocomplete="off"')}</div><div><button class="go">${t('add')}</button></div></form>
-      <div class="sums">${box(t('today'), all.filter(x => x.day === today))}${box(t('thisWeek'), all.filter(x => x.day >= mon && x.day <= today))}${box(t('thisM'), all.filter(x => x.day.slice(0, 7) === today.slice(0, 7)))}${box(t('thisYear'), all.filter(x => x.day.slice(0, 4) === today.slice(0, 4)))}</div>
+      <div class="sums">${box(t('today'), all.filter(x => x.day === today))}${box(t('thisWeek'), all.filter(x => x.day >= mon && x.day <= today))}${box(t('thisM'), all.filter(x => x.day.slice(0, 7) === today.slice(0, 7)))}${box(t('thisYear'), all.filter(x => x.day.slice(0, 4) === today.slice(0, 4)))}</div>${later.length ? `<p class="soft">${t('payLater', { n: later.length, x: nt(sum(later)) })}</p>` : ''}
       <div class="row sp"><div class="row">${btn('imonth', go(-1), '←', '', `aria-label="${t('prevM')}"`)}<h2>${t('ym', { y, m: +m.slice(5) })}</h2>${btn('imonth', go(1), '→', '', `aria-label="${t('nextM')}" ${m >= today.slice(0, 7) ? 'disabled' : ''}`)}</div><div class="row kpi"><span><b>${nt(sum(list))}</b>${t('entries', { n: list.length })}</span>${open ? `<span><b>${nt(Math.round(sum(list) / open))}</b>${t('perDay', { n: open })}</span>` : ''}</div></div>
       ${list.length ? `<div class="bars" aria-hidden="true">${days.map(x => `<i title="${dayText(x.d)} ${nt(x.v)}"><u style="height:${x.v / top * 100}%"></u><s>${+x.d.slice(8) % 5 && x.d !== first ? '' : +x.d.slice(8)}</s></i>`).join('')}</div>
       <div class="ilist">${days.filter(x => x.v).reverse().map(({ d, v }) => `<div class="iday"><div class="row sp"><b>${dayText(d)}</b><b>${nt(v)}</b></div>${list.filter(x => x.day === d).map(x => `<div class="row sp"><span>${nt(x.amount)}${x.note ? ` · ${esc(x.note)}` : ''}</span>${btn('incAsk', x.id, t('delete'), 'warn')}</div>`).join('')}</div>`).join('')}</div>` : `<p class="soft">${t('noIncome')}</p>`}
@@ -301,6 +304,10 @@ export async function start(api, saved) {
     const k = f.dataset.save; if (f.dataset.id) o.id = +f.dataset.id;
     if (k === 'login') { await api.login(f.querySelector('#l-e')?.value, f.querySelector('#l-p').value); S.err = ''; return loadAdmin(); }
     if (k === 'signup') { await api.signup(o); S.err = ''; S.menu = 'shop'; return loadAdmin(); }
+    if (k === 'pay') {
+      const a = o.amount.normalize('NFKC').replace(/NT\$?|[$,\s元]/gi, ''); if (!/^\d{0,8}$/.test(a)) throw fail('amount');
+      await api.setPay(o.id, +a); S.err = ''; savedForm = formKey(f); await loadAdmin(); return toast(t(+a ? 'saved' : 'payOff'));
+    }
     if (k === 'income') { // 金額可打 1,200 或 NT$1200
       const a = o.amount.normalize('NFKC').replace(/NT\$?|[$,\s元]/gi, ''); if (!/^\d{1,8}$/.test(a) || !+a) throw fail('amount'); if (!isDay(o.day) || o.day > now().day) throw fail('bad');
       await api.addIncome({ day: o.day, amount: +a, note: o.note }); S.incDay = o.day; S.inc = o.day.slice(0, 7); S.err = ''; savedForm = formKey(f); await loadAdmin(); return toast(t('saved'));
