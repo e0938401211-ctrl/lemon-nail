@@ -48,7 +48,7 @@ export function slotsFor({ staff, bookings, serviceId, staffId, duration, day, n
     const shift = p.shifts[weekday(day)];
     if (!shift || p.off.includes(day)) continue;
     const busy = bookings.filter(b => b.staff_id === p.id && b.day === day && LIVE.includes(b.status));
-    for (let s = shift[0]; s + duration <= shift[1]; s += STEP) {
+    for (let s = shift[0]; (any ? s < shift[1] && s + duration <= 1440 : s + duration <= shift[1]); s += STEP) {
       if (!any && p.starts?.length && !p.starts.includes(s)) continue; // 店家可以只開放幾個指定的時間
       if (minutesUntil(day, s, now) < lead) continue;
       if (busy.some(b => s < b.e && s + duration > b.s)) continue;

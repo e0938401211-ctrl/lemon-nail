@@ -1,5 +1,5 @@
-import { start } from './app.js?v=c0aa0c04';
-import { makeFire } from './fire.js?v=c0aa0c04';
+import { start } from './app.js?v=f93cf7dc';
+import { makeFire } from './fire.js?v=f93cf7dc';
 
 // 這段只用來識別專案，可以公開；真正的權限由 firestore.rules 控制
 const api = makeFire({ apiKey: 'AIzaSyCXTWL3EuEAhOYKGQDNgdqHuUIVQ8vF_dY', authDomain: 'lemon-nail.firebaseapp.com', projectId: 'lemon-nail', storageBucket: 'lemon-nail.firebasestorage.app', messagingSenderId: '937329110897', appId: '1:937329110897:web:cb2dccd03393cad9c010d0' });
