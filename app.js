@@ -1,10 +1,17 @@
-import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=f0fb5b8d';
-import { makeT } from './i18n.js?v=f0fb5b8d';
-import { heroArt } from './art.js?v=f0fb5b8d';
+import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=4f9c3502';
+import { makeT } from './i18n.js?v=4f9c3502';
+import { heroArt } from './art.js?v=4f9c3502';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
-const COLORS = ['#ffd72e', '#ffb8c9', '#a9dcc3', '#b9cdf6', '#f3b48f'];
+const COLORS = ['#ffd72e', '#ffe98a', '#fff0d9', '#f3b48f', '#ffa38f', '#ff9ebb', '#ffb8c9', '#fbdde6', '#e3b5f0', '#cdbcf7', '#b9cdf6', '#9fd8f5', '#8fe0dc', '#a9dcc3', '#cbe58e', '#e2d3bf', '#dcdcdc'];
+const mix = (...c) => `linear-gradient(120deg, ${c.join(', ')})`;
+const BLENDS = [mix('#ffb3ba', '#ffdfa8', '#fdfbb0', '#b9f3c4', '#b3dcff', '#dcc0ff'), mix('#ffd1e8', '#d9c8ff', '#bfe3ff'), mix('#ffd72e', '#ffa38f', '#ff9ebb'), mix('#ff9ebb', '#cdbcf7'), mix('#9fd8f5', '#a9dcc3', '#fff0a8'), mix('#a9dcc3', '#cbe58e', '#ffe98a'), mix('#ffd6c2', '#ffb8c9', '#fbdde6'), mix('#cfd9ff', '#f3e3ff', '#ffe3ef')];
+// 自己挑的顏色太深時會調淺，上面的深色字才看得清楚
+function readable(hex) {
+  const lin = v => ((v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4), lum = c => .2126 * lin(c[0]) + .7152 * lin(c[1]) + .0722 * lin(c[2]);
+  let c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); while (lum(c) < .36) c = c.map(v => Math.min(255, Math.ceil(v + (255 - v) * .08))); return `#${c.map(v => v.toString(16).padStart(2, '0')).join('')}`;
+}
 
 // api 由 mock.js（示範）或 http.js（正式）提供，畫面程式碼完全相同
 export async function start(api, saved) {
@@ -49,7 +56,7 @@ export async function start(api, saved) {
   function bookView() {
     const ads = data.styles.filter(x => x.image).reverse(); // 新的排前面
     const s = S.sel, sv = svc(s.service), dep = sv ? Math.min(shop.deposit, sv.price) : 0;
-    return `<div class="hero"><div class="wrap"><div><h1>${esc(shop.name)}</h1><p>${esc((S.lang === 'vi' && shop.tagline_vi) || shop.tagline)}</p>${btn('jump', 'book', t('bookNow'), 'go')}</div>${heroArt()}</div></div>
+    return `<div class="hero"><div class="wrap"><div><h1>${esc(shop.name)}</h1><p>${esc((S.lang === 'vi' && shop.tagline_vi) || shop.tagline)}</p>${btn('jump', 'book', t('bookNow'), 'go')}</div>${data.hero ? `<img src="${esc(data.hero)}" alt="${esc(shop.name)}">` : heroArt()}</div></div>
     ${ads.length ? `<section><div class="wrap"><h2>${t('news')}</h2><div class="styles">${ads.map(ad).join('')}</div></div></section>` : ''}
     <section class="book" id="book"><div class="wrap cols"><div class="steps">
       <div><h2>${t('pickService')}</h2><div class="svc">${active().map(x => btn('service', x.id, `<span>${esc(t.nm(x))}${x.duration ? `<small>${dur(x.duration)}</small>` : ''}${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><b>${cost(x)}</b>`, 'opt', on(s.service === x.id))).join('')}</div></div>
@@ -158,9 +165,12 @@ export async function start(api, saved) {
   const adder = k => `<div class="ed"><div>${btn('new', k, `+ ${t('add')}`)}</div></div>`;
   const stylesView = () => `<form class="ed" data-save="style"><div class="form"><label for="st-p">${t('photo')}<input id="st-p" type="file" accept="image/*" required></label>${field('st-u', t('igIn'), '', 'data-f="url" maxlength="300" placeholder="https://www.instagram.com/…" autocapitalize="off" spellcheck="false"')}</div><div><button class="go">${t('add')}</button></div></form>
     <div class="styles">${A.styles.map(x => `<div>${ad(x)}<div style="margin-top:8px">${btn('delAsk', `style:${x.id}`, t('delete'), 'warn')}</div></div>`).join('')}</div>`;
+  const swatch = (c, i) => btn('color', c, '', 'sw', `${on(A.shop.color === c)} aria-label="${c[0] === '#' ? c : `${t('blend')} ${i + 1}`}" style="background:${c}"`);
+  const heroForm = () => (api.heroPhoto ? `<form class="ed" data-save="hero"><div><h3>${t('heroT')}</h3><p class="soft">${t('heroTip')}</p></div>${A.hero ? `<img class="hpic" src="${esc(A.hero)}" alt="${t('heroT')}">` : ''}<div class="form"><label for="hero-p">${t(A.hero ? 'heroNew' : 'photo')}<input id="hero-p" type="file" accept="image/*" required></label></div><div class="row"><button class="go">${t('save')}</button>${A.hero ? btn('heroAsk', '', t('heroOff'), 'warn') : ''}</div></form>` : '');
   const shopView = () => `${api.exportData ? `<div class="todo"><b>${t('expTitle')}</b><p>${t('expTip')}</p><div>${btn('exportData', '', t('expBtn'), 'go')}</div></div>` : ''}<form class="ed" data-save="shop"><div class="form">${field('sh-n', t('shopName'), A.shop.name, 'data-f="name" required maxlength="60"')}${field('sh-a', t(api.demo ? 'address' : 'addressIn'), A.shop.address, 'data-f="address" maxlength="120"')}${field('sh-t', t('tagline'), A.shop.tagline, 'data-f="tagline" maxlength="120"')}${field('sh-u', t('taglineVi'), A.shop.tagline_vi, 'data-f="tagline_vi" maxlength="160"')}${api.noDeposit ? '' : `${field('sh-d', t('depAmt'), A.shop.deposit, 'data-f="deposit" type="number" min="0" max="10000" required')}${field('sh-h', t('freeH'), A.shop.free_hours, 'data-f="free_hours" type="number" min="0" max="168" required')}`}${field('sh-l', t('leadM'), A.shop.lead, 'data-f="lead" type="number" min="0" max="10080" step="30" required')}</div>
-    <div><h3 style="margin-bottom:8px">${t('color')}</h3><div class="row">${COLORS.map(c => btn('color', c, '', 'sw', `${on(A.shop.color === c)} aria-label="${c}" style="background:${c}"`)).join('')}</div></div>
-    ${api.noDeposit ? '' : `<p class="soft">${t('legal')}</p>`}<div><button class="go">${t('save')}</button></div></form>${api.split ? `<div class="ed"><p><a href="../">${t('publicLink')}</a></p>${api.demo ? '' : `<div>${btn('logout', '', t('logout'))}</div>`}</div>` : ''}${api.demo || api.split ? '' : `<div class="ed"><p>${t('publicLink')}：<a href="/s/${esc(A.shop.slug)}">/s/${esc(A.shop.slug)}</a></p><div>${btn('logout', '', t('logout'))}</div></div>`}`;
+    <div><h3 style="margin-bottom:8px">${t('color')}</h3><div class="row">${COLORS.map(swatch).join('')}</div><h3 style="margin:16px 0 8px">${t('blend')}</h3><div class="row">${BLENDS.map(swatch).join('')}</div>
+    <h3 style="margin:16px 0 8px">${t('ownColor')}</h3><div class="row">${/^#[0-9a-f]{6}$/i.test(A.shop.color) && !COLORS.includes(A.shop.color) ? swatch(A.shop.color) : ''}<input type="color" class="pick" data-ch="color" value="${/^#[0-9a-f]{6}$/i.test(A.shop.color) ? A.shop.color : '#ffb8c9'}" aria-label="${t('ownColor')}"><span class="soft">${t('ownTip')}</span></div></div>
+    ${api.noDeposit ? '' : `<p class="soft">${t('legal')}</p>`}<div><button class="go">${t('save')}</button></div></form>${heroForm()}${api.split ? `<div class="ed"><p><a href="../">${t('publicLink')}</a></p>${api.demo ? '' : `<div>${btn('logout', '', t('logout'))}</div>`}</div>` : ''}${api.demo || api.split ? '' : `<div class="ed"><p>${t('publicLink')}：<a href="/s/${esc(A.shop.slug)}">/s/${esc(A.shop.slug)}</a></p><div>${btn('logout', '', t('logout'))}</div></div>`}`;
   const loginView = () => `<section><div class="wrap"><div class="mine steps"><form class="card" data-save="login"><h2>${t('login')}</h2>${api.passwordOnly ? '' : field('l-e', t('email'), '', 'type="email" autocomplete="username" required')}${field('l-p', t('password'), '', 'type="password" autocomplete="current-password" required')}<button class="go">${t('login')}</button></form>
     ${api.noSignup ? '' : `<form class="card" data-save="signup"><h2>${t('signup')}</h2>${field('g-n', t('shopName'), '', 'data-f="name" required maxlength="60"')}${field('g-s', t('slug'), '', 'data-f="slug" required pattern="[a-z0-9\\-]{3,40}"')}${field('g-e', t('email'), '', 'data-f="email" type="email" autocomplete="username" required')}${field('g-p', t('password'), '', 'data-f="password" type="password" minlength="10" autocomplete="new-password" required')}${field('g-i', t('invite'), '', 'data-f="invite" autocomplete="off"')}<button>${t('signup')}</button></form>`}${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}</div></div></section>`;
   // 營收：店家手動記帳，這裡只做加總
@@ -201,6 +211,7 @@ export async function start(api, saved) {
     hide: b => `<h2>${b ? t('delAsk', { x: esc(b.name) }) : t('hideAllAsk', { n: A.todo.length })}</h2><p>${t('hideTip')}</p><div class="row">${btn('hide', b ? b.id : '', t(b ? 'delete' : 'delAll'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     clear: () => `<h2>${t('clearAsk')}</h2><p>${t('clearTip')}</p><div class="row">${btn('clear', '', t('clearBtn'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     force: ({ kind, item }) => `<h2>${t('forceAsk', { x: esc(t.nm(item)) })}</h2><p>${t('forceTip')}</p><div class="row">${btn('del', `${kind}:${item.id}:1`, t('forceBtn'), 'warn')}${btn('close', '', t('keep'))}</div>`,
+    heroDel: () => `<h2>${t('heroAsk')}</h2><p>${t('heroAskTip')}</p><div class="row">${btn('heroDel', '', t('heroOff'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     incDel: x => `<h2>${t('incAsk')}</h2><p>${dayText(x.day)} · ${nt(x.amount)}${x.note ? ` · ${esc(x.note)}` : ''}</p><div class="row">${btn('incDel', '', t('delete'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     del: ({ kind, item }) => `<h2>${kind === 'style' ? t('delAd') : t('delAsk', { x: esc(t.nm(item)) })}</h2><p>${t(`del_${kind}`)}</p><div class="row">${btn('del', `${kind}:${item.id}`, t('delete'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     cancel: b => `<h2>${t('cancelAsk')}</h2>${b.deposit_status === 'paid' ? `<p>${t(minutesUntil(b.day, b.s, now()) >= shop.free_hours * 60 ? 'cancelRefund' : 'cancelCredit')}</p>` : ''}<div class="row">${btn('cancel', '', t('cancel'), 'warn')}${btn('close', '', t('keep'))}</div>`,
@@ -285,7 +296,7 @@ export async function start(api, saved) {
     async remCopy(v) { const x = remText(A.tomorrow.find(b => b.id === +v)); try { await navigator.clipboard.writeText(x); } catch { const e = document.createElement('textarea'); e.value = x; document.body.append(e); e.select(); document.execCommand('copy'); e.remove(); } await api.remind(+v); await loadAdmin(); toast(t('remCopied')); },
     imonth(v) { S.inc = v; }, incAsk(v) { const x = A.income.find(i => i.id === v); if (x) dialog('incDel', x); }, async incDel() { await api.delIncome(dlg.arg); dialog(); await loadAdmin(); toast(t('deleted')); },
     delAsk(v) { const [kind, id] = v.split(':'); dialog('del', { kind, item: A[{ staff: 'staff', service: 'services', style: 'styles' }[kind]].find(x => x.id === +id) }); },
-    async del(v) { const [kind, id, force] = v.split(':'); try { await api.remove(kind, +id, !!force); } catch (e) { if (e.code === 'has_bookings' && !force) return dialog('force', dlg.arg); throw e; } S.err = ''; dialog(); await loadAdmin(); toast(t('deleted')); }, async color(v) { A.shop.color = v; await ACT.saveForm($('form[data-save=shop]')); }, async logout() { await api.logout(); A = null; },
+    async del(v) { const [kind, id, force] = v.split(':'); try { await api.remove(kind, +id, !!force); } catch (e) { if (e.code === 'has_bookings' && !force) return dialog('force', dlg.arg); throw e; } S.err = ''; dialog(); await loadAdmin(); toast(t('deleted')); }, heroAsk() { dialog('heroDel'); }, async heroDel() { await api.remove('hero'); dialog(); await loadAdmin(); toast(t('deleted')); }, async color(v) { A.shop.color = v; await ACT.saveForm($('form[data-save=shop]')); }, async logout() { await api.logout(); A = null; },
   };
   let pressed = null;
   async function run(a, ...v) {
@@ -295,9 +306,9 @@ export async function start(api, saved) {
     const slow = setTimeout(() => { if (!btn?.isConnected) return; btn.classList.add('wait'); if (['submit', 'find', 'cancel', 'walk', 'saveForm', 'del', 'incDel', 'status'].includes(a)) btn.textContent = t('wait'); }, 300);
     try { await ACT[a](...v); } catch (e) { if (!e.code) console.error(e); S.err = errText(e); if (dlg) { toast(S.err); if (!['pay', 'move', 'walk'].includes(dlg.kind)) dialog(); } }
     clearTimeout(slow); if (btn?.classList.contains('wait')) { btn.classList.remove('wait'); btn.innerHTML = label; }
-    S.busy = false; if (!['cal', 'install', 'installNow', 'jump', 'open', 'close', 'mday', 'wday', 'wtime', 'walkOpen', 'moveOpen', 'cancelAsk', 'incAsk', 'delAsk', 'hideAsk', 'clearAsk', 'amove'].includes(a) || S.err) render();
+    S.busy = false; if (!['cal', 'install', 'installNow', 'jump', 'open', 'close', 'mday', 'wday', 'wtime', 'walkOpen', 'moveOpen', 'cancelAsk', 'incAsk', 'heroAsk', 'delAsk', 'hideAsk', 'clearAsk', 'amove'].includes(a) || S.err) render();
   }
-  const shrink = file => new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file); i.onerror = () => no(fail('bad')); i.onload = () => { const k = Math.min(1, 1000 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .84)); }; i.src = u; });
+  const shrink = (file, size = 1000) => new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file); i.onerror = () => no(fail('bad')); i.onload = () => { const k = Math.min(1, size / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height); /* 去背圖補白底，不然會變黑 */ URL.revokeObjectURL(u); let q = .84, out = c.toDataURL('image/jpeg', q); while (out.length > 880000 && q > .3) out = c.toDataURL('image/jpeg', q -= .12); ok(out); }; i.src = u; });
   const NUM = ['duration', 'deposit', 'free_hours', 'lead', 'service_id'];
   ACT.saveForm = async f => {
     const o = {}; f.querySelectorAll('[data-f]').forEach(e => { o[e.dataset.f] = e.type === 'checkbox' ? e.checked : NUM.includes(e.dataset.f) ? +e.value : e.value.trim(); });
@@ -314,6 +325,7 @@ export async function start(api, saved) {
     }
     if (k === 'service') { o.duration ||= null; Object.assign(o, parsePrice(o.price)); if (o.price > 100000) throw fail('bad'); }
     if (k === 'shop') o.color = A.shop.color;
+    if (k === 'hero') o.image = await shrink(f.querySelector('[type=file]').files[0], 1400);
     if (k === 'style') { o.url = igUrl(o.url); if (o.url == null) throw fail('ig'); o.image = await shrink(f.querySelector('[type=file]').files[0]); }
     if (k === 'staff' || k === 'hours') {
       o.shifts = {}; f.querySelectorAll('[data-wd]:checked').forEach(e => { const d = e.dataset.wd; o.shifts[d] = [+f.querySelector(`[data-ws="${d}"]`).value, +f.querySelector(`[data-we="${d}"]`).value]; });
@@ -330,7 +342,7 @@ export async function start(api, saved) {
 
   document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && !S.busy) { pressed = b; run(b.dataset.a, b.dataset.v); } });
   document.addEventListener('input', e => { if (/^[fqw]-/.test(e.target.id)) S.form[e.target.id] = e.target.value; });
-  document.addEventListener('change', e => { if (e.target.dataset.ch === 'walk') run('wday', dlg.arg.day, { service: +e.target.value }); else if (e.target.dataset.ch === 'end') run('end', +e.target.dataset.id, +e.target.value); });
+  document.addEventListener('change', e => { if (e.target.dataset.ch === 'walk') run('wday', dlg.arg.day, { service: +e.target.value }); else if (e.target.dataset.ch === 'color') { const c = readable(e.target.value); run('color', c).then(() => { if (c !== e.target.value.toLowerCase()) toast(t('lighter')); }); } else if (e.target.dataset.ch === 'end') run('end', +e.target.dataset.id, +e.target.value); });
   document.addEventListener('submit', e => { if (e.target.dataset.save) { e.preventDefault(); if (!S.busy) pressed = e.submitter; run('saveForm', e.target); } });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && /^q-/.test(e.target.id)) run('find'); });
   $('#dlg').addEventListener('close', () => { dlg = null; });
