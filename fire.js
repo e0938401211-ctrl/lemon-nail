@@ -1,7 +1,7 @@
 // 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
-import * as fb from './fb.js?v=f93cf7dc';
-import { slotsFor, pickStaff, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=f93cf7dc';
-import shopData from './shop-data.js?v=f93cf7dc';
+import * as fb from './fb.js?v=be091462';
+import { slotsFor, pickStaff, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=be091462';
+import shopData from './shop-data.js?v=be091462';
 
 // 後台只輸入密碼，帳號固定是這個（不是真的信箱）；firestore.rules 也用它認店主
 const OWNER = 'owner@lemon-nail.firebaseapp.com';

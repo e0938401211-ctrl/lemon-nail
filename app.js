@@ -1,6 +1,6 @@
-import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=f93cf7dc';
-import { makeT } from './i18n.js?v=f93cf7dc';
-import { heroArt } from './art.js?v=f93cf7dc';
+import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=be091462';
+import { makeT } from './i18n.js?v=be091462';
+import { heroArt } from './art.js?v=be091462';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -54,7 +54,7 @@ export async function start(api, saved) {
       <div><h2>${t('pickService')}</h2><div class="svc">${active().map(x => btn('service', x.id, `<span>${esc(t.nm(x))}${x.duration ? `<small>${dur(x.duration)}</small>` : ''}${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><b>${cost(x)}</b>`, 'opt', on(s.service === x.id))).join('')}</div></div>
       ${solo() ? '' : `<div><h2>${t('pickTech')}</h2><div class="row">${btn('staff', '', t('anyTech'), '', on(!s.staff))}${data.staff.filter(p => p.active && (!s.service || p.service_ids.includes(s.service))).map(p => btn('staff', p.id, esc(t.nm(p)), '', on(s.staff === p.id))).join('')}</div></div>`}
       <div><h2>${t('pickTime')}</h2>${api.dayOpen ? `<p class="soft">${t('openOnly')}</p>` : ''}${calendar(s.day, 'day', d => !api.dayOpen || api.dayOpen({ serviceId: s.service, staffId: s.staff, day: d }))}${sv || api.dayOpen ? `${hoursOf(s.day)}${times(S.slots, s.s, 'time')}` : `<p class="soft">${t('e_required', { x: t('service') })}</p>`}</div>
-      <div><h2>${t('yourInfo')}</h2><div class="form">${field('f-name', t('name'), S.form['f-name'], 'autocomplete="name" maxlength="60"')}${field('f-phone', t('phone'), S.form['f-phone'], 'type="tel" autocomplete="tel" maxlength="20"')}<label class="full" for="f-note">${t('note')}<textarea id="f-note" rows="2" maxlength="300" placeholder="${t('notePh')}">${esc(S.form['f-note'])}</textarea></label></div></div>
+      <div><h2>${t('yourInfo')}</h2><div class="form">${field('f-name', t('igName'), S.form['f-name'], `autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="${t('igNamePh')}"`)}${field('f-phone', t('phone'), S.form['f-phone'], 'type="tel" autocomplete="tel" maxlength="20"')}<label class="full" for="f-note">${t('note')}<textarea id="f-note" rows="2" maxlength="300" placeholder="${t('notePh')}">${esc(S.form['f-note'])}</textarea></label></div></div>
     </div><aside class="sum"><h2>${t('summary')}</h2><dl>
       <dt>${t('service')}</dt><dd>${sv ? esc(t.nm(sv)) : t('notPicked')}</dd>
       ${solo() ? '' : `<dt>${t('tech')}</dt><dd>${s.staff ? esc(t.nm(per(s.staff))) : t('anyTech')}</dd>`}<dt>${t('time')}</dt><dd>${s.s != null ? `${dayText(s.day)} ${hm(s.s)}` : t('notPicked')}</dd></dl>
@@ -218,7 +218,7 @@ export async function start(api, saved) {
     async service(v) { S.sel.service = +v; if (S.sel.staff && !per(S.sel.staff).service_ids.includes(+v)) S.sel.staff = null; await loadSlots(); },
     async staff(v) { S.sel.staff = +v || null; await loadSlots(); }, async day(v) { delete months.day; S.sel.day = v; await loadSlots(); }, time(v) { S.sel.s = +v; S.err = ''; },
     async submit() {
-      const s = S.sel, f = S.form, miss = [[s.service, 'service'], [s.s != null, 'time'], [f['f-name']?.trim(), 'name'], [f['f-phone']?.trim(), 'phone']].filter(x => !x[0]).map(x => t(x[1]));
+      const s = S.sel, f = S.form, miss = [[s.service, 'service'], [s.s != null, 'time'], [f['f-name']?.trim(), 'igShort'], [f['f-phone']?.trim(), 'phone']].filter(x => !x[0]).map(x => t(x[1]));
       if (miss.length) throw fail('required', miss.join('、'));
       try { S.found = await api.book({ serviceId: s.service, styleId: null, staffId: s.staff || null, day: s.day, s: s.s, name: f['f-name'].trim(), phone: f['f-phone'].trim(), note: (f['f-note'] || '').trim(), lang: S.lang }); }
       catch (e) { if (e.code === 'slot_taken') await loadSlots(); throw e; }
