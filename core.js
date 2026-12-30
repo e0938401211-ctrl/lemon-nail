@@ -41,7 +41,7 @@ export const nextFor = (b, now) => (NEXT[b.status] || []).filter(k =>
   k === 'arrived' ? b.day <= now.day : k === 'no_show' ? minutesUntil(b.day, b.s, now) <= 0 : true);
 
 // 回傳 [{ s, staff: [id…] }]：每個起點有哪些美甲師有空
-export function slotsFor({ staff, bookings, serviceId, staffId, duration, day, now, lead = 0 }) {
+export function slotsFor({ staff, bookings, serviceId, staffId, duration, day, now, lead = 0, any = false }) {
   const found = new Map();
   for (const p of staff) {
     if (!p.active || (staffId && p.id !== staffId) || !p.service_ids.includes(serviceId)) continue;
@@ -49,6 +49,7 @@ export function slotsFor({ staff, bookings, serviceId, staffId, duration, day, n
     if (!shift || p.off.includes(day)) continue;
     const busy = bookings.filter(b => b.staff_id === p.id && b.day === day && LIVE.includes(b.status));
     for (let s = shift[0]; s + duration <= shift[1]; s += STEP) {
+      if (!any && p.starts?.length && !p.starts.includes(s)) continue; // 店家可以只開放幾個指定的時間
       if (minutesUntil(day, s, now) < lead) continue;
       if (busy.some(b => s < b.e && s + duration > b.s)) continue;
       if (!found.has(s)) found.set(s, []);

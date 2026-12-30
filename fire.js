@@ -1,7 +1,7 @@
 // 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
-import * as fb from './fb.js?v=fd9b4012';
-import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=fd9b4012';
-import shopData from './shop-data.js?v=fd9b4012';
+import * as fb from './fb.js?v=0c5e79ea';
+import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=0c5e79ea';
+import shopData from './shop-data.js?v=0c5e79ea';
 
 // 後台只輸入密碼，帳號固定是這個（不是真的信箱）；firestore.rules 也用它認店主
 const OWNER = 'owner@lemon-nail.firebaseapp.com';
@@ -16,7 +16,7 @@ const byId = o => Object.values(o || {}).sort((a, b) => a.id - b.id);
 export function makeFire(config) {
   const app = fb.initializeApp(config), auth = fb.getAuth(app), db = fb.getFirestore(app);
   const at = (c, id) => fb.doc(db, c, id);
-  const live = { shop: null, styles: [], bookings: [], from: null, address: '', income: [], incomeErr: '' }, listeners = new Set();
+  const live = { shop: null, styles: [], bookings: [], from: null, address: '', income: [], incomeErr: '', days: null }, listeners = new Set();
   let timer, stopBookings, last = null, owner = null;
   const changed = () => { clearTimeout(timer); timer = setTimeout(() => listeners.forEach(f => f()), 150); };
   const ready = new Promise(ok => { const stop = fb.onAuthStateChanged(auth, () => { stop(); ok(); }); });
@@ -25,7 +25,10 @@ export function makeFire(config) {
   const loadShop = () => (shopReady ||= Promise.all([
     first(at('shop', 'main'), s => { live.shop = s.exists() ? s.data() : null; }),
     first(fb.collection(db, 'styles'), s => { live.styles = s.docs.map(d => d.data()).sort((a, b) => a.id - b.id); }),
+    document.body.dataset.view === 'admin' ? null : followDays().catch(() => {}),
   ]).catch(e => { shopReady = null; throw e; }));
+  // 今天以後每天已被占用的時段（沒有客人資料），讓客人頁即時藏起約滿的日子與時間
+  const followDays = () => first(fb.query(fb.collection(db, 'days'), fb.where('__name__', '>=', addDays(new Date().toISOString().slice(0, 10), -1))), s => { live.days = Object.fromEntries(s.docs.map(d => [d.id, d.data().busy])); });
   const now = () => nowIn(live.shop.tz);
   const isStaffUser = () => auth.currentUser && !auth.currentUser.isAnonymous;
   let joining;
@@ -34,11 +37,18 @@ export function makeFire(config) {
 
   /* 時段：days/{日期_美甲師} 只記「哪些半小時已被占用」，不含任何客人資料 */
   const busyOf = d => (d.exists() ? d.data().busy : []);
-  async function free({ serviceId, staffId, day, shop }, minus) {
+  const shortest = () => byId(live.shop.services).filter(x => x.active).sort((a, b) => minutesOf(a) - minutesOf(b))[0]?.id; // 還沒選服務時，用最短的服務算時間
+  const taken = (id, day, busy, minus) => { const own = minus?.key === `${day}_${id}` ? minus.slots : []; return busy.filter(s => !own.includes(s)).map(s => ({ staff_id: id, day, s, e: s + STEP, status: 'confirmed' })); };
+  function dayOpen({ serviceId, staffId, day }, minus) { // 只用已經在手邊的資料，畫月曆時一次要問很多天
+    const sv = live.shop.services[serviceId || shortest()], team = byId(live.shop.staff); if (!sv) return false;
+    const busy = team.filter(p => p.active).flatMap(p => taken(p.id, day, live.days?.[`${day}_${p.id}`] || [], minus));
+    return slotsFor({ staff: team, bookings: busy, serviceId: sv.id, staffId, duration: minutesOf(sv), day, now: now(), lead: live.shop.lead }).length > 0;
+  }
+  async function free({ serviceId = shortest(), staffId, day, shop }, minus) {
     const sv = live.shop.services[serviceId], team = byId(live.shop.staff); if (!sv) return { slots: [], busy: [] };
     const ids = team.filter(p => p.active && (!staffId || p.id === staffId)).map(p => p.id), busy = [];
-    await Promise.all(ids.map(async id => { const own = minus?.key === `${day}_${id}` ? minus.slots : []; busyOf(await fb.getDoc(at('days', `${day}_${id}`))).forEach(s => own.includes(s) || busy.push({ staff_id: id, day, s, e: s + STEP, status: 'confirmed' })); }));
-    return { busy, slots: slotsFor({ staff: team, bookings: busy, serviceId, staffId, duration: minutesOf(sv), day, now: now(), lead: shop ? 0 : live.shop.lead }) };
+    await Promise.all(ids.map(async id => { busy.push(...taken(id, day, busyOf(await fb.getDoc(at('days', `${day}_${id}`))), minus)); }));
+    return { busy, slots: slotsFor({ staff: team, bookings: busy, serviceId, staffId, duration: minutesOf(sv), day, now: now(), lead: shop ? 0 : live.shop.lead, any: shop }) };
   }
   // 同一筆交易裡更新預約與占用時段，兩人同時按也只有一筆成功
   async function commit(id, change) {
@@ -123,7 +133,8 @@ export function makeFire(config) {
   const api = {
     load: async () => { if (document.body.dataset.view === 'admin') { await ready; if (!isStaffUser()) return null; } await loadShop(); if (!live.shop) { if (document.body.dataset.view === 'admin') return null; throw err('not_open'); } return pub(); },
     // 客人選服務時就先在背景登入，送出時比較快
-    slots: async q => { if (document.body.dataset.view !== 'admin') visitor().catch(() => {}); return (await free(q, q.skip && (last?.code === q.skip ? last : live.bookings.find(b => b.code === q.skip)))).slots; },
+    slots: async q => { if (q.serviceId && document.body.dataset.view !== 'admin') visitor().catch(() => {}); return (await free(q, q.skip && (last?.code === q.skip ? last : live.bookings.find(b => b.code === q.skip)))).slots; },
+    dayOpen: q => dayOpen(q, q.skip && last?.code === q.skip ? last : null),
     book: async q => { const b = await create(q, false); last = b; return withAddress(b); }, pay: async b => b,
     find: async (code, phone) => { last = await read(code, phone); return withAddress(view(last)); },
     cancel: async (code, phone) => { const b = await commit(idOf(code, phone), x => { if (x?.status !== 'confirmed' || minutesUntil(x.day, x.s, now()) <= 0) throw err('state'); return { ...x, status: 'cancelled' }; }); return view(b); },
@@ -139,6 +150,6 @@ export function makeFire(config) {
     status: async (no, to) => { const [id] = mine(no); await commit(id, b => { if (!nextFor(b, now()).includes(to)) throw err('state'); return { ...b, status: to }; }); },
     adminMove: async (no, q) => moveTo(...mine(no), q, true), adminBook: q => create(q, true), save, remove, deposit: async () => {}, hide: async () => {},
   };
-  for (const k of Object.keys(api)) { const f = api[k]; api[k] = async (...a) => { try { return await f(...a); } catch (e) { if (!e.code || /[/-]/.test(e.code)) console.error(k, e.code, e.message); throw same(e); } }; }
+  for (const k of Object.keys(api)) { if (k === 'dayOpen') continue; const f = api[k]; api[k] = async (...a) => { try { return await f(...a); } catch (e) { if (!e.code || /[/-]/.test(e.code)) console.error(k, e.code, e.message); throw same(e); } }; }
   return Object.assign(api, { split: true, hours: true, live: true, noSignup: true, passwordOnly: true, noDeposit: true, watch: f => listeners.add(f) });
 }
