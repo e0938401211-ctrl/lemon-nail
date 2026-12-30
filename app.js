@@ -1,6 +1,6 @@
-import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=6a1c8f00';
-import { makeT } from './i18n.js?v=6a1c8f00';
-import { heroArt } from './art.js?v=6a1c8f00';
+import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=3afc0a70';
+import { makeT } from './i18n.js?v=3afc0a70';
+import { heroArt } from './art.js?v=3afc0a70';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -65,11 +65,26 @@ export async function start(api, saved) {
   const solo = () => data.staff.filter(p => p.active).length <= 1; // 只有一位美甲師時，客人不必選
   const facts = b => `<dl><dt>${t('time')}</dt><dd>${when(b)}</dd><dt>${t('service')}</dt><dd>${esc(t.nm(svc(b.service_id)))}</dd>${b.style_id && sty(b.style_id) ? `<dt>${t('style')}</dt><dd>${esc(t.nm(sty(b.style_id)))}</dd>` : ''}${api.hours || (solo() && S.view !== 'admin') ? '' : `<dt>${t('tech')}</dt><dd>${esc(t.nm(per(b.staff_id)))}</dd>`}${b.address ? `<dt>${t('address')}</dt><dd>${esc(b.address)}</dd>` : ''}${cost(b) ? `<dt>${t('price')}</dt><dd>${cost(b)}</dd>` : ''}${b.deposit ? `<dt>${t('d_' + b.deposit_status)}</dt><dd>${nt(b.deposit)}</dd>` : ''}</dl>`;
   // 只用手機查詢；這支手機自己約的可以改期、取消，別支手機查到的只看得到時間和服務
+  // 加到行事曆：iPhone 用行事曆檔（內建前一天提醒）；其他用 Google 日曆，它不能指定提醒時間，所以直接記在前一天同一時間
+  const stamp = (day, m) => `${day.replaceAll('-', '')}T${hm(m).replace(':', '')}00`;
+  function addToCalendar(b) {
+    const name = shop.name, title = t('calTitle', { n: name });
+    if (isIOS) {
+      const safe = v => String(v).replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n'), utc = (day, m) => new Date(Date.parse(`${day}T00:00:00Z`) + (m - 480) * 60000).toISOString().replace(/[-:]|\.\d+/g, '');
+      const alarm = v => ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${safe(title)}`, `TRIGGER:${v}`, 'END:VALARM'];
+      const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Lemon Nail Art//Booking//ZH', 'BEGIN:VEVENT', `UID:${b.id}@lemon-nail`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g, '')}`, `DTSTART:${utc(b.day, b.s)}`, `DTEND:${utc(b.day, b.e)}`, `SUMMARY:${safe(title)}`, ...(b.address ? [`LOCATION:${safe(b.address)}`] : []), ...alarm('-P1D'), ...alarm('-PT2H'), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+      const a = document.createElement('a'), u = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' })); a.href = u; a.download = 'lemon-nail.ics'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); return;
+    }
+    const eve = minutesUntil(b.day, b.s, now()) > 1440, day = eve ? addDays(b.day, -1) : b.day;
+    const q = new URLSearchParams({ action: 'TEMPLATE', text: eve ? t('calEve', { h: hm(b.s), n: name }) : title, dates: `${stamp(day, b.s)}/${stamp(day, Math.min(b.s + 30, 1439))}`, ctz: shop.tz || 'Asia/Taipei', details: `${dayText(b.day)} ${hm(b.s)} ${name}\n${location.origin}${location.pathname}#mine` });
+    window.open(`https://calendar.google.com/calendar/render?${q}`, '_blank', 'noopener');
+  }
+  const calBtn = v => (api.byPhone ? btn('cal', v, t('calAdd')) : '');
   function phoneView() {
     const list = S.list || [], live = b => ['pending', 'confirmed'].includes(b.status) && minutesUntil(b.day, b.s, now()) > 0;
     return `<section><div class="wrap"><div class="mine steps"><div><h2>${t('findTitle')}</h2><div class="form">${field('q-phone', t('phone'), S.form['q-phone'], 'type="tel" autocomplete="tel" maxlength="20"')}<div style="align-self:end">${btn('find', '', t('find'), 'go')}</div></div></div>
     ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}${list.map((b, i) => `<div class="card"><div class="row sp"><span class="big">${dayText(b.day)} ${hm(b.s)}</span><b>${t('s_' + b.status)}</b></div>${facts(b)}
-      ${b.lite ? `<p class="soft">${t('liteTip')}</p>` : live(b) ? `<div class="row">${btn('moveOpen', i, t('move'))}${btn('cancelAsk', i, t('cancel'), 'warn')}</div>` : ''}</div>`).join('')}</div></div></section>`;
+      ${b.lite ? `<p class="soft">${t('liteTip')}</p>` : live(b) ? `<div class="row">${calBtn(i)}${btn('moveOpen', i, t('move'))}${btn('cancelAsk', i, t('cancel'), 'warn')}</div>` : ''}</div>`).join('')}</div></div></section>`;
   }
   function mineView() {
     if (api.byPhone) return phoneView();
@@ -84,7 +99,13 @@ export async function start(api, saved) {
   const todoBox = () => `${A.todo.length ? `<div class="todo"><div class="row sp"><b>${t('todo')}（${A.todo.length}）</b>${btn('hideAsk', '', t('delAll'), 'warn')}</div><div class="list">${A.todo.map(b => `<div class="row sp"><span>${esc(b.name)} · ${dayText(b.day)} · ${nt(b.deposit)} · ${t('d_' + b.deposit_status)}</span><span class="row">${b.deposit_status === 'refund_due' ? btn('dep', `${b.id}:refunded`, t('markRefunded')) : btn('dep', `${b.id}:used`, t('markUsed')) + btn('dep', `${b.id}:refund_due`, t('toRefund'))}${btn('hideAsk', b.id, t('delete'), 'warn')}</span></div>`).join('')}</div></div>` : ''}`;
   const clearBox = () => `${api.clear ? `<div style="margin-top:20px">${btn('clearAsk', '', t('clearBtn'), 'warn')}</div>` : ''}`;
   const kpi = live => `<div class="row kpi"><span><b>${live.length}</b>${t('booked')}</span><span><b>${nt(live.reduce((x, b) => x + b.price, 0))}</b>${t('expected')}</span>${btn('walkOpen', '', t('addWalk'), 'go')}</div>`;
-  const schedule = () => (S.sched === 'day' ? daySchedule() : monthSchedule());
+  /* ---------- 前一天提醒 ---------- */
+  const handle = n => n.match(/@([\w.]{1,30})/)?.[1];
+  const remText = b => { const l = b.lang === 'vi' ? 'vi' : 'zh', keep = S.lang, k = makeT(l); S.lang = l; const old = t; t = k; const day = dayText(b.day); t = old; S.lang = keep; return k('remMsg', { d: day, h: hm(b.s), n: A.shop.name }); };
+  const remindBox = () => { if (!A.tomorrow) return ''; const list = A.tomorrow, phone = /Android|iPhone|iPad|iPod/.test(navigator.userAgent) || isIOS;
+    if (!list.length) return `<p class="soft" style="margin-bottom:14px">${t('remNone')}</p>`;
+    return `<div class="todo" style="margin-bottom:18px"><b>${t('remTitle', { n: list.length })}</b>${phone ? '' : `<p class="soft">${t('remDesk')}</p>`}<div class="list">${list.map(b => { const ig = handle(b.name); return `<div class="row sp"><span>${hm(b.s)} · ${esc(b.name)} · ${esc(b.phone)}${b.reminded === b.day ? ` · <b>${t('remDone')}</b>` : ''}</span><span class="row">${phone ? `<a class="btn go" href="sms:${esc(b.phone)}?&body=${encodeURIComponent(remText(b))}" data-a="remind" data-v="${b.id}">${t('remSms')}</a>` : ''}${btn('remCopy', b.id, t('remCopy'))}${ig ? `<a class="btn" href="https://ig.me/m/${esc(ig)}" target="_blank" rel="noopener noreferrer">${t('remIG')}</a>` : ''}</span></div>`; }).join('')}</div></div>`; };
+  const schedule = () => remindBox() + (S.sched === 'day' ? daySchedule() : monthSchedule());
   function monthSchedule() {
     const m = A.day.slice(0, 7), first = `${m}-01`, start = addDays(first, -weekday(first)), today = now().day, team = A.staff.filter(p => p.active);
     const go = n => { const d = `${addDays(first, n < 0 ? -1 : 31).slice(0, 7)}-01`; return d.slice(0, 7) === today.slice(0, 7) ? today : d; };
@@ -171,7 +192,7 @@ export async function start(api, saved) {
       return `<h2>${t('install')}</h2><p>${t('installSub')}</p>${api.demo && !api.installable ? `<p class="soft">${t('installDemo')}</p>` : ''}${inApp ? `<p class="err">${t('inapp')}</p>${/\bLine\//i.test(ua) ? `<p><a href="${esc(out)}">${t('openOut')}</a></p>` : ''}` : ''}${prompter ? `<div>${btn('installNow', '', t('installNow'), 'go')}</div>` : list.join('')}${S.view === 'admin' ? `<p class="soft">${t('reLogin')}</p>` : ''}<div>${btn('close', '', t('close'))}</div>`;
     },
     pay: b => `<h2>${t('payTitle')}</h2><p class="big">${nt(b.deposit)}</p><p>${t('payHold')}</p>${api.demo ? `<p class="soft">${t('payDemo')}</p>` : ''}<div class="row">${btn('pay', '', t('payBtn'), 'go')}${btn('close', '', t('later'))}</div>`,
-    done: b => `<h2>${t('doneTitle')}</h2>${api.byPhone ? '' : `<div><span class="soft">${t('code')}</span><p class="big">${esc(b.code)}</p></div>`}${facts(b)}<p class="soft">${t(api.byPhone ? 'donePhone' : 'doneTip')}${shop.has_line ? ` ${t('lineTip')}` : ''}</p><div class="row">${btn('see', '', t('see'), 'go')}${btn('again', '', t('again'))}</div>`,
+    done: b => `<h2>${t('doneTitle')}</h2>${api.byPhone ? '' : `<div><span class="soft">${t('code')}</span><p class="big">${esc(b.code)}</p></div>`}${facts(b)}<p class="soft">${t(api.byPhone ? 'donePhone' : 'doneTip')}${shop.has_line ? ` ${t('lineTip')}` : ''}</p>${api.byPhone ? `${minutesUntil(b.day, b.s, now()) > 1440 ? `<p>${t('calTip')}</p>` : ''}${inApp ? `<p class="soft">${t('calInApp')}</p>` : ''}` : ''}<div class="row">${calBtn('')}${btn('see', '', t('see'), 'go')}${btn('again', '', t('again'))}</div>`,
     hide: b => `<h2>${b ? t('delAsk', { x: esc(b.name) }) : t('hideAllAsk', { n: A.todo.length })}</h2><p>${t('hideTip')}</p><div class="row">${btn('hide', b ? b.id : '', t(b ? 'delete' : 'delAll'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     clear: () => `<h2>${t('clearAsk')}</h2><p>${t('clearTip')}</p><div class="row">${btn('clear', '', t('clearBtn'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     force: ({ kind, item }) => `<h2>${t('forceAsk', { x: esc(t.nm(item)) })}</h2><p>${t('forceTip')}</p><div class="row">${btn('del', `${kind}:${item.id}:1`, t('forceBtn'), 'warn')}${btn('close', '', t('keep'))}</div>`,
@@ -253,6 +274,9 @@ export async function start(api, saved) {
     exportData() { const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(api.exportData())], { type: 'application/json' })); a.href = u; a.download = 'lemon-settings.json'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); },
     hideAsk(v) { dialog('hide', v ? bookingOf(+v) : null); }, async hide(v) { await api.hide(v ? [+v] : A.todo.map(b => b.id)); dialog(); await loadAdmin(); toast(t('deleted')); },
     clearAsk() { dialog('clear'); }, async clear() { await api.clear(); dialog(); await loadAdmin(); toast(t('deleted')); },
+    cal(v) { addToCalendar(v ? S.list[+v] : S.found); },
+    async remind(v) { await api.remind(+v); await loadAdmin(); },
+    async remCopy(v) { const x = remText(A.tomorrow.find(b => b.id === +v)); try { await navigator.clipboard.writeText(x); } catch { const e = document.createElement('textarea'); e.value = x; document.body.append(e); e.select(); document.execCommand('copy'); e.remove(); } await api.remind(+v); await loadAdmin(); toast(t('remCopied')); },
     imonth(v) { S.inc = v; }, incAsk(v) { const x = A.income.find(i => i.id === v); if (x) dialog('incDel', x); }, async incDel() { await api.delIncome(dlg.arg); dialog(); await loadAdmin(); toast(t('deleted')); },
     delAsk(v) { const [kind, id] = v.split(':'); dialog('del', { kind, item: A[{ staff: 'staff', service: 'services', style: 'styles' }[kind]].find(x => x.id === +id) }); },
     async del(v) { const [kind, id, force] = v.split(':'); try { await api.remove(kind, +id, !!force); } catch (e) { if (e.code === 'has_bookings' && !force) return dialog('force', dlg.arg); throw e; } S.err = ''; dialog(); await loadAdmin(); toast(t('deleted')); }, async color(v) { A.shop.color = v; await ACT.saveForm($('form[data-save=shop]')); }, async logout() { await api.logout(); A = null; },
@@ -265,7 +289,7 @@ export async function start(api, saved) {
     const slow = setTimeout(() => { if (!btn?.isConnected) return; btn.classList.add('wait'); if (['submit', 'find', 'cancel', 'walk', 'saveForm', 'del', 'incDel', 'status'].includes(a)) btn.textContent = t('wait'); }, 300);
     try { await ACT[a](...v); } catch (e) { if (!e.code) console.error(e); S.err = errText(e); if (dlg) { toast(S.err); if (!['pay', 'move', 'walk'].includes(dlg.kind)) dialog(); } }
     clearTimeout(slow); if (btn?.classList.contains('wait')) { btn.classList.remove('wait'); btn.innerHTML = label; }
-    S.busy = false; if (!['install', 'installNow', 'jump', 'open', 'close', 'mday', 'wday', 'wtime', 'walkOpen', 'moveOpen', 'cancelAsk', 'incAsk', 'delAsk', 'hideAsk', 'clearAsk', 'amove'].includes(a) || S.err) render();
+    S.busy = false; if (!['cal', 'install', 'installNow', 'jump', 'open', 'close', 'mday', 'wday', 'wtime', 'walkOpen', 'moveOpen', 'cancelAsk', 'incAsk', 'delAsk', 'hideAsk', 'clearAsk', 'amove'].includes(a) || S.err) render();
   }
   const shrink = file => new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file); i.onerror = () => no(fail('bad')); i.onload = () => { const k = Math.min(1, 1000 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .84)); }; i.src = u; });
   const NUM = ['duration', 'deposit', 'free_hours', 'lead', 'service_id'];

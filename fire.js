@@ -1,7 +1,7 @@
 // 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
-import * as fb from './fb.js?v=6a1c8f00';
-import { slotsFor, pickStaff, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=6a1c8f00';
-import shopData from './shop-data.js?v=6a1c8f00';
+import * as fb from './fb.js?v=3afc0a70';
+import { slotsFor, pickStaff, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=3afc0a70';
+import shopData from './shop-data.js?v=3afc0a70';
 
 // 後台只輸入密碼，帳號固定是這個（不是真的信箱）；firestore.rules 也用它認店主
 const OWNER = 'owner@lemon-nail.firebaseapp.com';
@@ -181,11 +181,13 @@ export function makeFire(config) {
     admin: async day => {
       if (!await asOwner()) return null; await loadShop(); if (!live.shop.reserve) await setReserve(shopData.shop.reserve); await follow(day); followIncome(); syncPhones();
       const [a, z] = monthRange(day), all = live.bookings.map(view).sort((x, y) => x.s - y.s), p = pub();
-      return { ...p, shop: { ...p.shop, address: live.address }, bookings: all.filter(b => b.day === day), month: all.filter(b => b.day >= a && b.day <= z), todo: [], income: live.income, incomeErr: live.incomeErr };
+      return { ...p, shop: { ...p.shop, address: live.address }, bookings: all.filter(b => b.day === day), month: all.filter(b => b.day >= a && b.day <= z), todo: [], tomorrow: all.filter(b => b.day === addDays(now().day, 1) && b.status === 'confirmed'), income: live.income, incomeErr: live.incomeErr };
     },
     login: async (_, password) => { if (weak(password)) throw err('weak'); await ready; try { await fb.signInWithEmailAndPassword(auth, OWNER, password); } catch (e) { throw /too-many|network/.test(e.code) ? e : err('password'); } },
     addIncome: ({ day, amount, note }) => editIncome(day, l => [...l, { id: `${Date.now()}${codeOf()}`, day, amount, note }]), delIncome: ({ id, day }) => editIncome(day, l => l.filter(x => x.id !== id)),
     logout: async () => { stopBookings?.(); stopIncome?.(); stopIncome = null; live.income = []; live.from = owner = null; live.bookings = []; await fb.signOut(auth); },
+    // 記下提醒的是哪一天，客人改期後就會重新變成未提醒
+    remind: async no => { const [id, b] = mine(no); await fb.updateDoc(at('bookings', id), { reminded: b.day }); },
     setReserve, setEnd,
     status: async (no, to) => { const [id] = mine(no); await commit(id, b => { if (!nextFor(b, now()).includes(to)) throw err('state'); return { ...b, status: to }; }); },
     adminMove: async (no, q) => moveTo(...mine(no), q, true), adminBook: q => create(q, true), save, remove, deposit: async () => {}, hide: async () => {},
