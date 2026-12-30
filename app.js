@@ -1,6 +1,6 @@
-import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=3afc0a70';
-import { makeT } from './i18n.js?v=3afc0a70';
-import { heroArt } from './art.js?v=3afc0a70';
+import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=c3a986ce';
+import { makeT } from './i18n.js?v=c3a986ce';
+import { heroArt } from './art.js?v=c3a986ce';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -19,7 +19,8 @@ export async function start(api, saved) {
   const dayText = d => (S.lang === 'vi' ? `${t.wd(weekday(d))} ${+d.slice(8)}/${+d.slice(5, 7)}` : `${+d.slice(5, 7)}/${+d.slice(8)}（${t.wd(weekday(d))}）`);
   const reserve = () => (A?.shop || shop)?.reserve || DEFAULT_MINUTES; // 服務沒填時間時，每位客人先保留多久
   const dur = m => [Math.floor(m / 60) && t('hr', { n: Math.floor(m / 60) }), m % 60 && `${m % 60} ${t('mins')}`].filter(Boolean).join(' ');
-  const when = b => `${dayText(b.day)} ${hm(b.s)}${svc(b.service_id)?.duration || S.view === 'admin' ? `–${hm(b.e)}` : ''}`; // 沒填時間的服務不顯示結束時間
+  const he = m => (m > 1440 ? hm(m - 1440) : hm(m)); // 做到半夜以後，顯示隔天的時間
+  const when = b => `${dayText(b.day)} ${hm(b.s)}${svc(b.service_id)?.duration || S.view === 'admin' ? `–${he(b.e)}` : ''}`; // 沒填時間的服務不顯示結束時間
   const btn = (a, v, label, c = '', extra = '') => `<button type="button" class="${c}" data-a="${a}" data-v="${esc(v)}" ${extra}>${label}</button>`;
   const on = x => `aria-pressed="${!!x}"`;
   const field = (id, label, val, attr = '') => `<label for="${id}">${label}<input id="${id}" name="${id}" value="${esc(val)}" ${attr}></label>`;
@@ -135,12 +136,13 @@ export async function start(api, saved) {
   // 營業時間：全店共用一份班表，存成一位「店裡」的美甲師，客人與店家都不會看到這個名字
   const seat = () => A.staff.find(p => p.active) || A.staff.find(p => !p.deleted) || A.staff[0];
   // 手動輸入的時間：14:00、1400、14 都可以，用頓號、逗號或空白隔開
-  const parseTimes = v => [...new Set(v.normalize('NFKC').split(/[、,;\s]+/).filter(Boolean).map(x => { const m = x.match(/^(\d{1,2})(?::?([0-5]\d))?$/), n = m && +m[1] < 24 ? +m[1] * 60 + +(m[2] || 0) : -1; if (n < 0) throw fail('time', x); if (n % 30) throw fail('half', x); return n; }))].sort((a, b) => a - b);
-  const lateOf = (p, sh) => { const need = Math.min(...A.services.filter(x => x.active).map(x => x.duration || reserve())), end = Math.max(0, ...Object.values(sh).map(x => x[1])), late = (p.starts || []).filter(m => m + need > end); return late.length ? `<p class="err" style="margin-top:8px">${t('startsLate', { x: late.map(hm).join('、'), n: dur(need) })}</p>` : ''; };
+  const parseTimes = v => [...new Set(v.normalize('NFKC').split(/[、,;\s]+/).filter(Boolean).map(x => { const m = x.match(/^(\d{1,2})(?::?([0-5]\d))?$/), n = m && +m[1] < 24 ? +m[1] * 60 + +(m[2] || 0) : -1; if (n < 0) throw fail('time', x); if (n % 10) throw fail('half', x); if (n % 30 && !api.fine?.()) throw fail('newrules'); return n; }))].sort((a, b) => a - b);
+  // 沒指定時，客人看到的是「營業時間內每半小時、打烊前做得完」；列出來讓店家直接改
+  const usual = sh => { const h = Object.values(sh); if (!h.length) return []; const need = Math.min(...A.services.filter(x => x.active).map(x => x.duration || reserve())), lo = Math.min(...h.map(x => x[0])), hi = Math.max(...h.map(x => x[1])), l = []; for (let m = lo; m + need <= hi; m += 30) l.push(m); return l; };
   const hoursView = () => { const p = seat() || { shifts: {}, off: [] }, open = p.active, def = Object.keys(p.shifts).length ? p.shifts : Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [d, [600, 1200]])), sh = open ? p.shifts : def; return `${open ? '' : `<p class="err" role="alert">${t('hoursTodo')}</p>`}<form class="ed" data-save="hours" data-id="${p.id || 0}">
     <div><h3>${t('mHours')}</h3><p class="soft">${t('hoursTip')}</p><div class="wk">${[1, 2, 3, 4, 5, 6, 0].map(d => `<div><label class="ck"><input type="checkbox" data-wd="${d}" ${sh[d] ? 'checked' : ''}>${t.wd(d)}</label>${half(`data-ws="${d}" aria-label="${t.wd(d)} ${t('from')}"`, sh[d]?.[0] ?? 600)}${half(`data-we="${d}" aria-label="${t.wd(d)} ${t('to')}"`, sh[d]?.[1] ?? 1200)}</div>`).join('')}</div></div>
     <div><h3>${t('reserve')}</h3><p class="soft">${t('reserveTip')}</p><select id="h-re" aria-label="${t('reserve')}" style="max-width:220px">${Array.from({ length: 16 }, (_, i) => (i + 1) * 30).map(m => `<option value="${m}" ${m === reserve() ? 'selected' : ''}>${dur(m)}</option>`).join('')}</select></div>
-    <div><h3>${t('starts')}</h3><p class="soft">${t('startsTip')}</p><input id="h-st" value="${(p.starts || []).map(hm).join('、')}" placeholder="10:00、14:00、18:30" aria-label="${t('starts')}" maxlength="400" autocomplete="off" style="max-width:640px">${lateOf(p, sh)}</div>
+    <div><h3>${t('starts')}</h3><p class="soft">${t('startsTip')}</p><textarea id="h-st" rows="3" placeholder="10:00、14:40、20:40" aria-label="${t('starts')}" maxlength="900" style="max-width:760px">${(p.starts?.length ? p.starts : usual(sh)).map(hm).join('、')}</textarea></div>
     <div><h3>${t('closedDays')}</h3><div class="row">${p.off.filter(d => d >= now().day).sort().map(d => `<label class="ck"><input type="checkbox" data-off="${d}" checked>${dayText(d)}</label>`).join('')}<label>${t('closedPh')}<input type="date" data-offnew min="${now().day}"></label></div></div>
     <div><button class="go">${t('save')}</button></div></form>`; };
   const staffView = () => A.staff.filter(p => !p.deleted).map(p => `<form class="ed" data-save="staff" data-id="${p.id}"><div class="form">${field(`n${p.id}`, t('nameZh'), p.name, 'data-f="name" required maxlength="40"')}${field(`v${p.id}`, t('nameVi'), p.name_vi, 'data-f="name_vi" maxlength="40"')}<label class="ck"><input type="checkbox" data-f="active" ${p.active ? 'checked' : ''}>${t('active')}</label></div>
@@ -199,9 +201,9 @@ export async function start(api, saved) {
     incDel: x => `<h2>${t('incAsk')}</h2><p>${dayText(x.day)} · ${nt(x.amount)}${x.note ? ` · ${esc(x.note)}` : ''}</p><div class="row">${btn('incDel', '', t('delete'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     del: ({ kind, item }) => `<h2>${kind === 'style' ? t('delAd') : t('delAsk', { x: esc(t.nm(item)) })}</h2><p>${t(`del_${kind}`)}</p><div class="row">${btn('del', `${kind}:${item.id}`, t('delete'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     cancel: b => `<h2>${t('cancelAsk')}</h2>${b.deposit_status === 'paid' ? `<p>${t(minutesUntil(b.day, b.s, now()) >= shop.free_hours * 60 ? 'cancelRefund' : 'cancelCredit')}</p>` : ''}<div class="row">${btn('cancel', '', t('cancel'), 'warn')}${btn('close', '', t('keep'))}</div>`,
-    move: d => `<h2>${t('moveTitle')}</h2>${calendar(d.day, 'mday', x => d.shop || !api.dayOpen || api.dayOpen({ serviceId: d.b.service_id, staffId: d.b.staff_id, day: x, skip: d.b.code }))}${times(d.slots, null, 'mtime')}<div>${btn('close', '', t('keep'))}</div>`,
-    booking: b => `<div class="row sp"><h2>${esc(b.name)}</h2><b>${t('s_' + b.status)}</b></div><p>${esc(b.phone)}</p>${facts(b)}${api.setEnd && ['confirmed', 'arrived'].includes(b.status) ? `<label for="b-end">${t('until')}<select id="b-end" data-ch="end" data-id="${b.id}">${Array.from({ length: Math.min(24, (1440 - b.s) / 30) }, (_, i) => b.s + (i + 1) * 30).map(m => `<option value="${m}" ${m === b.e ? 'selected' : ''}>${hm(m)}（${dur(m - b.s)}）</option>`).join('')}</select></label>` : ''}${b.note ? `<p>${esc(b.note)}</p>` : ''}${nextFor(b, now()).length ? `<div><h3 style="margin-bottom:8px">${t('nextStep')}</h3><div class="row">${nextFor(b, now()).map((k, i) => btn('status', `${b.id}:${k}`, t('a_' + k), i ? (['cancelled', 'no_show'].includes(k) ? 'warn' : '') : ['cancelled', 'no_show'].includes(k) ? 'warn' : 'go')).join('')}${['pending', 'confirmed'].includes(b.status) ? btn('amove', b.id, t('move')) : ''}</div></div>` : ''}<div>${btn('close', '', t('close'))}</div>`,
-    walk: d => `<h2>${t('addWalk')}</h2><div class="form">${field('w-name', t('name'), S.form['w-name'], 'maxlength="60"')}${field('w-phone', t('phone'), S.form['w-phone'], 'type="tel" maxlength="20"')}<label class="full" for="w-service">${t('service')}<select id="w-service" data-ch="walk">${A.services.filter(x => x.active).map(x => `<option value="${x.id}" ${x.id === d.service ? 'selected' : ''}>${esc(t.nm(x))}${x.duration ? ` · ${dur(x.duration)}` : ''}</option>`).join('')}</select></label></div>${calendar(d.day, 'wday')}${times(d.slots, d.s, 'wtime')}${d.err ? `<p class="err" role="alert">${esc(d.err)}</p>` : ''}<div class="row">${btn('walk', '', t('add'), 'go')}${btn('close', '', t('keep'))}</div>`,
+    move: d => `<h2>${t('moveTitle')}</h2>${calendar(d.day, 'mday', x => d.shop || !api.dayOpen || api.dayOpen({ serviceId: d.b.service_id, staffId: d.b.staff_id, day: x, skip: d.b.code }))}${times(d.slots, null, 'mtime')}${d.shop ? `<div class="form">${field('w-mtime', t('typeTime'), S.form['w-mtime'], 'placeholder="20:40" autocomplete="off" maxlength="5"')}<div style="align-self:end">${btn('mtyped', '', t('move'), 'go')}</div></div>` : ''}<div>${btn('close', '', t('keep'))}</div>`,
+    booking: b => `<div class="row sp"><h2>${esc(b.name)}</h2><b>${t('s_' + b.status)}</b></div><p>${esc(b.phone)}</p>${facts(b)}${api.setEnd && ['confirmed', 'arrived'].includes(b.status) ? `<label for="b-end">${t('until')}<select id="b-end" data-ch="end" data-id="${b.id}">${Array.from({ length: 24 }, (_, i) => b.s + (i + 1) * 30).map(m => `<option value="${m}" ${m === b.e ? 'selected' : ''}>${he(m)}（${dur(m - b.s)}）</option>`).join('')}</select></label>` : ''}${b.note ? `<p>${esc(b.note)}</p>` : ''}${nextFor(b, now()).length ? `<div><h3 style="margin-bottom:8px">${t('nextStep')}</h3><div class="row">${nextFor(b, now()).map((k, i) => btn('status', `${b.id}:${k}`, t('a_' + k), i ? (['cancelled', 'no_show'].includes(k) ? 'warn' : '') : ['cancelled', 'no_show'].includes(k) ? 'warn' : 'go')).join('')}${['pending', 'confirmed'].includes(b.status) ? btn('amove', b.id, t('move')) : ''}</div></div>` : ''}<div>${btn('close', '', t('close'))}</div>`,
+    walk: d => `<h2>${t('addWalk')}</h2><div class="form">${field('w-name', t('name'), S.form['w-name'], 'maxlength="60"')}${field('w-phone', t('phone'), S.form['w-phone'], 'type="tel" maxlength="20"')}<label class="full" for="w-service">${t('service')}<select id="w-service" data-ch="walk">${A.services.filter(x => x.active).map(x => `<option value="${x.id}" ${x.id === d.service ? 'selected' : ''}>${esc(t.nm(x))}${x.duration ? ` · ${dur(x.duration)}` : ''}</option>`).join('')}</select></label></div>${calendar(d.day, 'wday')}${times(d.slots, d.s, 'wtime')}${field('w-time', t('typeTime'), S.form['w-time'], 'placeholder="20:40" autocomplete="off" maxlength="5"')}${d.err ? `<p class="err" role="alert">${esc(d.err)}</p>` : ''}<div class="row">${btn('walk', '', t('add'), 'go')}${btn('close', '', t('keep'))}</div>`,
   };
   function dialog(kind, arg) {
     const e = $('#dlg'); dlg = kind ? { kind, arg } : null;
@@ -213,7 +215,7 @@ export async function start(api, saved) {
   /* ---------- 繪製 ---------- */
   // 重畫時保留其他表單還沒儲存的內容；剛存好的那張除外
   let savedForm = '';
-  const inputs = f => [...f.querySelectorAll('input:not([type=file]),select')];
+  const inputs = f => [...f.querySelectorAll('input:not([type=file]),select,textarea')];
   const dirty = e => (e.type === 'checkbox' ? e.checked !== e.defaultChecked : e.tagName === 'SELECT' ? e.value !== ([...e.options].find(o => o.defaultSelected) || e.options[0])?.value : e.value !== e.defaultValue);
   const formKey = f => `${f.dataset.save}:${f.dataset.id}`;
   const keepEdits = () => {
@@ -264,12 +266,13 @@ export async function start(api, saved) {
     cmonth(v) { const [a, m] = v.split(':'); months[a] = m; if (a !== 'day') dialog(dlg.kind, dlg.arg); },
     async mday(v, ctx = dlg.arg) { delete months.mday; dialog('move', { b: ctx.b, shop: ctx.shop, day: v, slots: await api.slots({ serviceId: ctx.b.service_id, staffId: ctx.b.staff_id, day: v, skip: ctx.b.code }) }); },
     async mtime(v) { const { b, shop: byShop, day } = dlg.arg; if (byShop) { await api.adminMove(b.id, { day, s: +v }); await loadAdmin(day); } else { await api.move(b.code, b.phone, { day, s: +v }); await refound(); } dialog(); toast(t('saved')); },
+    async mtyped() { const s = parseTimes(S.form['w-mtime'] || '')[0]; if (s == null) throw fail('required', t('time')); await ACT.mtime(s); S.form['w-mtime'] = ''; },
     monthView() { S.sched = 'month'; }, async openDay(v) { S.sched = 'day'; await loadAdmin(v); scrollTo(0, 0); }, async menu(v) { S.err = ''; S.menu = v; S.sched = 'month'; await loadAdmin(); }, async aday(v) { await loadAdmin(v); }, open(v) { dialog('booking', bookingOf(+v)); },
     async end(id, v) { await api.setEnd(id, v); await loadAdmin(); dialog(); toast(t('saved')); },
     async status(v) { const [id, k] = v.split(':'); await api.status(+id, k); await loadAdmin(); dialog(); }, async dep(v) { const [id, k] = v.split(':'); await api.deposit(+id, k); await loadAdmin(); },
     async walkOpen() { const s = A.services.find(x => x.active); if (s) await ACT.wday(A.day < now().day ? now().day : A.day, { service: s.id }); },
     async wday(v, d = dlg.arg) { delete months.wday; dialog('walk', { ...d, day: v, s: null, err: '', slots: await api.slots({ serviceId: d.service, staffId: null, day: v, shop: true }) }); }, wtime(v) { dialog('walk', { ...dlg.arg, s: +v }); },
-    async walk() { const d = dlg.arg, name = S.form['w-name']?.trim(), phone = S.form['w-phone']?.trim(); try { if (!name || !phone || d.s == null) throw fail('required', [t('name'), t('phone'), t('time')].join('、')); await api.adminBook({ serviceId: d.service, staffId: null, styleId: null, day: d.day, s: d.s, name, phone, note: '', lang: 'zh' }); } catch (e) { return dialog('walk', { ...d, err: errText(e) }); } S.form['w-name'] = S.form['w-phone'] = ''; await loadAdmin(d.day); dialog(); toast(t('saved')); },
+    async walk() { const d = dlg.arg, name = S.form['w-name']?.trim(), phone = S.form['w-phone']?.trim(); try { const typed = parseTimes(S.form['w-time'] || '')[0]; if (typed != null) d.s = typed; if (!name || !phone || d.s == null) throw fail('required', [t('name'), t('phone'), t('time')].join('、')); await api.adminBook({ serviceId: d.service, staffId: null, styleId: null, day: d.day, s: d.s, name, phone, note: '', lang: 'zh' }); } catch (e) { return dialog('walk', { ...d, err: errText(e) }); } S.form['w-name'] = S.form['w-phone'] = S.form['w-time'] = ''; await loadAdmin(d.day); dialog(); toast(t('saved')); },
     async new(k) { await api.save(k, k === 'staff' ? { name: '新美甲師', name_vi: 'Thợ mới', active: false, shifts: {}, off: [], service_ids: [] } : { name: '新服務', note: '', duration: 60, price: 0, active: false }); await loadAdmin(); },
     exportData() { const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(api.exportData())], { type: 'application/json' })); a.href = u; a.download = 'lemon-settings.json'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); },
     hideAsk(v) { dialog('hide', v ? bookingOf(+v) : null); }, async hide(v) { await api.hide(v ? [+v] : A.todo.map(b => b.id)); dialog(); await loadAdmin(); toast(t('deleted')); },
@@ -312,7 +315,7 @@ export async function start(api, saved) {
     }
     if (k === 'hours') {
       if (Object.values(o.shifts).some(([a, z]) => z <= a)) throw fail('hours');
-      o.starts = parseTimes(f.querySelector('#h-st').value); const hrs = Object.values(o.shifts), odd = o.starts.filter(m => !hrs.some(([a, z]) => m >= a && m < z)); if (hrs.length && odd.length) throw fail('outside', odd.map(hm).join('、'));
+      const box = f.querySelector('#h-st'), same = !seat()?.starts?.length && box.value === box.defaultValue; o.starts = same ? [] : parseTimes(box.value); if (o.starts.join() === usual(o.shifts).join()) o.starts = []; const hrs = Object.values(o.shifts), odd = o.starts.filter(m => !hrs.some(([a, z]) => m >= a && m < z)); if (hrs.length && odd.length) throw fail('outside', odd.map(hm).join('、'));
       await api.save('staff', { ...o, id: seat()?.id, name: A.shop.name, name_vi: '', active: true, deleted: false, service_ids: A.services.filter(x => !x.deleted).map(x => x.id) }); const re = +f.querySelector('#h-re').value; if (re !== reserve()) await api.setReserve(re); S.err = ''; savedForm = formKey(f); await loadAdmin(); return toast(t('saved'));
     }
     await api.save(k, o); S.err = ''; savedForm = formKey(f); await loadAdmin(); toast(t('saved'));
