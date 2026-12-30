@@ -14,6 +14,8 @@ service cloud.firestore {
       return timestamp.date(int(day[0:4]), int(day[5:7]), int(day[8:10])) + duration.value(minutes, 'm') - duration.value(480, 'm');
     }
 
+    // 只有店主能看的資料（營收等）
+    match /owner/{path=**} { allow read, write: if isOwner(); }
     match /shop/main { allow get: if true; allow write: if isOwner(); }
     match /styles/{id} { allow read: if true; allow write: if isOwner(); }
 

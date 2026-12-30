@@ -1,6 +1,6 @@
-import { hm, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=4bc605c4';
-import { makeT } from './i18n.js?v=4bc605c4';
-import { heroArt } from './art.js?v=4bc605c4';
+import { hm, isDay, addDays, weekday, nowIn, minutesUntil, nextFor, LIVE, DEFAULT_MINUTES, parsePrice } from './core.js?v=515c21bf';
+import { makeT } from './i18n.js?v=515c21bf';
+import { heroArt } from './art.js?v=515c21bf';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = q => document.querySelector(q);
@@ -115,8 +115,24 @@ export async function start(api, saved) {
     ${api.noDeposit ? '' : `<p class="soft">${t('legal')}</p>`}<div><button class="go">${t('save')}</button></div></form>${api.split ? `<div class="ed"><p><a href="../">${t('publicLink')}</a></p>${api.demo ? '' : `<div>${btn('logout', '', t('logout'))}</div>`}</div>` : ''}${api.demo || api.split ? '' : `<div class="ed"><p>${t('publicLink')}：<a href="/s/${esc(A.shop.slug)}">/s/${esc(A.shop.slug)}</a></p><div>${btn('logout', '', t('logout'))}</div></div>`}`;
   const loginView = () => `<section><div class="wrap"><div class="mine steps"><form class="card" data-save="login"><h2>${t('login')}</h2>${api.passwordOnly ? '' : field('l-e', t('email'), '', 'type="email" autocomplete="username" required')}${field('l-p', t('password'), '', 'type="password" autocomplete="current-password" required')}<button class="go">${t('login')}</button></form>
     ${api.noSignup ? '' : `<form class="card" data-save="signup"><h2>${t('signup')}</h2>${field('g-n', t('shopName'), '', 'data-f="name" required maxlength="60"')}${field('g-s', t('slug'), '', 'data-f="slug" required pattern="[a-z0-9\\-]{3,40}"')}${field('g-e', t('email'), '', 'data-f="email" type="email" autocomplete="username" required')}${field('g-p', t('password'), '', 'data-f="password" type="password" minlength="10" autocomplete="new-password" required')}${field('g-i', t('invite'), '', 'data-f="invite" autocomplete="off"')}<button>${t('signup')}</button></form>`}${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}</div></div></section>`;
-  const VIEWS = { schedule, staff: staffView, services: serviceView, styles: stylesView, shop: shopView };
-  const adminView = () => (!A ? loginView() : `<div class="wrap admin"><div class="scroll menu" id="menu">${[['schedule', 'mSchedule'], ['staff', 'mStaff'], ['services', 'mServices'], ['styles', 'mStyles'], ['shop', 'mShop']].map(([k, l]) => btn('menu', k, t(l), '', on(S.menu === k))).join('')}${installBtn()}</div>${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}${VIEWS[S.menu]()}</div>`);
+  // 營收：店家手動記帳，這裡只做加總
+  const sum = l => l.reduce((n, x) => n + x.amount, 0);
+  function incomeView() {
+    const today = now().day, m = S.inc || today.slice(0, 7), y = m.slice(0, 4), first = `${m}-01`, mon = addDays(today, -((weekday(today) + 6) % 7)), all = A.income;
+    const list = all.filter(x => x.day.slice(0, 7) === m).sort((a, b) => (a.day === b.day ? (a.id < b.id ? 1 : -1) : a.day < b.day ? 1 : -1));
+    const days = Array.from({ length: 31 }, (_, i) => addDays(first, i)).filter(d => d.slice(0, 7) === m).map(d => ({ d, v: sum(list.filter(x => x.day === d)) })), top = Math.max(1, ...days.map(x => x.v)), open = days.filter(x => x.v).length;
+    const year = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`).map(k => ({ k, v: sum(all.filter(x => x.day.slice(0, 7) === k)) })), ytop = Math.max(1, ...year.map(x => x.v));
+    const box = (label, l) => `<div><span>${label}</span><b>${nt(sum(l))}</b></div>`, go = n => addDays(first, n < 0 ? -1 : 31).slice(0, 7);
+    if (A.incomeErr) return `<p class="err" role="alert">${t(`e_${A.incomeErr}`)}</p>`;
+    return `<form class="ed" data-save="income" data-id="0"><div class="form">${field('in-d', t('date'), S.incDay || today, `type="date" data-f="day" required max="${today}"`)}${field('in-a', t('amount'), '', 'data-f="amount" required inputmode="numeric" maxlength="14" autocomplete="off"')}${field('in-n', t('note'), '', 'data-f="note" maxlength="100" autocomplete="off"')}</div><div><button class="go">${t('add')}</button></div></form>
+      <div class="sums">${box(t('today'), all.filter(x => x.day === today))}${box(t('thisWeek'), all.filter(x => x.day >= mon && x.day <= today))}${box(t('thisM'), all.filter(x => x.day.slice(0, 7) === today.slice(0, 7)))}${box(t('thisYear'), all.filter(x => x.day.slice(0, 4) === today.slice(0, 4)))}</div>
+      <div class="row sp"><div class="row">${btn('imonth', go(-1), '←', '', `aria-label="${t('prevM')}"`)}<h2>${t('ym', { y, m: +m.slice(5) })}</h2>${btn('imonth', go(1), '→', '', `aria-label="${t('nextM')}" ${m >= today.slice(0, 7) ? 'disabled' : ''}`)}</div><div class="row kpi"><span><b>${nt(sum(list))}</b>${t('entries', { n: list.length })}</span>${open ? `<span><b>${nt(Math.round(sum(list) / open))}</b>${t('perDay', { n: open })}</span>` : ''}</div></div>
+      ${list.length ? `<div class="bars" aria-hidden="true">${days.map(x => `<i title="${dayText(x.d)} ${nt(x.v)}"><u style="height:${x.v / top * 100}%"></u><s>${+x.d.slice(8) % 5 && x.d !== first ? '' : +x.d.slice(8)}</s></i>`).join('')}</div>
+      <div class="ilist">${days.filter(x => x.v).reverse().map(({ d, v }) => `<div class="iday"><div class="row sp"><b>${dayText(d)}</b><b>${nt(v)}</b></div>${list.filter(x => x.day === d).map(x => `<div class="row sp"><span>${nt(x.amount)}${x.note ? ` · ${esc(x.note)}` : ''}</span>${btn('incAsk', x.id, t('delete'), 'warn')}</div>`).join('')}</div>`).join('')}</div>` : `<p class="soft">${t('noIncome')}</p>`}
+      <h2>${t('yearOf', { y })}　${nt(sum(all.filter(x => x.day.slice(0, 4) === y)))}</h2><div class="yr">${year.map(({ k, v }) => btn('imonth', k, `<span>${t('mo', { m: +k.slice(5) })}</span><u><i style="width:${v / ytop * 100}%"></i></u><b>${nt(v)}</b>`, '', `${on(k === m)} ${k > today.slice(0, 7) ? 'disabled' : ''}`)).join('')}</div>`;
+  }
+  const VIEWS = { income: incomeView, schedule, staff: staffView, services: serviceView, styles: stylesView, shop: shopView };
+  const adminView = () => (!A ? loginView() : `<div class="wrap admin"><div class="scroll menu" id="menu">${[['schedule', 'mSchedule'], ['staff', 'mStaff'], ['services', 'mServices'], ['styles', 'mStyles'], ...(A.income ? [['income', 'mIncome']] : []), ['shop', 'mShop']].map(([k, l]) => btn('menu', k, t(l), '', on(S.menu === k))).join('')}${installBtn()}</div>${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}${VIEWS[S.menu]()}</div>`);
 
   /* ---------- 對話框 ---------- */
   const ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), inApp = /\bLine\/|FBAN|FBAV|Instagram/i.test(ua);
@@ -137,6 +153,7 @@ export async function start(api, saved) {
     hide: b => `<h2>${b ? t('delAsk', { x: esc(b.name) }) : t('hideAllAsk', { n: A.todo.length })}</h2><p>${t('hideTip')}</p><div class="row">${btn('hide', b ? b.id : '', t(b ? 'delete' : 'delAll'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     clear: () => `<h2>${t('clearAsk')}</h2><p>${t('clearTip')}</p><div class="row">${btn('clear', '', t('clearBtn'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     force: ({ kind, item }) => `<h2>${t('forceAsk', { x: esc(t.nm(item)) })}</h2><p>${t('forceTip')}</p><div class="row">${btn('del', `${kind}:${item.id}:1`, t('forceBtn'), 'warn')}${btn('close', '', t('keep'))}</div>`,
+    incDel: x => `<h2>${t('incAsk')}</h2><p>${dayText(x.day)} · ${nt(x.amount)}${x.note ? ` · ${esc(x.note)}` : ''}</p><div class="row">${btn('incDel', '', t('delete'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     del: ({ kind, item }) => `<h2>${kind === 'style' ? t('delAd') : t('delAsk', { x: esc(t.nm(item)) })}</h2><p>${t(`del_${kind}`)}</p><div class="row">${btn('del', `${kind}:${item.id}`, t('delete'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     cancel: b => `<h2>${t('cancelAsk')}</h2>${b.deposit_status === 'paid' ? `<p>${t(minutesUntil(b.day, b.s, now()) >= shop.free_hours * 60 ? 'cancelRefund' : 'cancelCredit')}</p>` : ''}<div class="row">${btn('cancel', '', t('cancel'), 'warn')}${btn('close', '', t('keep'))}</div>`,
     move: d => `<h2>${t('moveTitle')}</h2>${calendar(d.day, 'mday')}${times(d.slots, null, 'mtime')}<div>${btn('close', '', t('keep'))}</div>`,
@@ -212,6 +229,7 @@ export async function start(api, saved) {
     exportData() { const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(api.exportData())], { type: 'application/json' })); a.href = u; a.download = 'lemon-settings.json'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); },
     hideAsk(v) { dialog('hide', v ? bookingOf(+v) : null); }, async hide(v) { await api.hide(v ? [+v] : A.todo.map(b => b.id)); dialog(); await loadAdmin(); toast(t('deleted')); },
     clearAsk() { dialog('clear'); }, async clear() { await api.clear(); dialog(); await loadAdmin(); toast(t('deleted')); },
+    imonth(v) { S.inc = v; }, incAsk(v) { const x = A.income.find(i => i.id === v); if (x) dialog('incDel', x); }, async incDel() { await api.delIncome(dlg.arg); dialog(); await loadAdmin(); toast(t('deleted')); },
     delAsk(v) { const [kind, id] = v.split(':'); dialog('del', { kind, item: A[{ staff: 'staff', service: 'services', style: 'styles' }[kind]].find(x => x.id === +id) }); },
     async del(v) { const [kind, id, force] = v.split(':'); try { await api.remove(kind, +id, !!force); } catch (e) { if (e.code === 'has_bookings' && !force) return dialog('force', dlg.arg); throw e; } S.err = ''; dialog(); await loadAdmin(); toast(t('deleted')); }, async color(v) { A.shop.color = v; await ACT.saveForm($('form[data-save=shop]')); }, async logout() { await api.logout(); A = null; },
   };
@@ -220,10 +238,10 @@ export async function start(api, saved) {
     if (S.busy) return; S.busy = true;
     // 超過 0.3 秒還沒好，就在按下的按鈕上顯示處理中
     const btn = pressed, label = btn?.innerHTML; pressed = null;
-    const slow = setTimeout(() => { if (!btn?.isConnected) return; btn.classList.add('wait'); if (['submit', 'find', 'cancel', 'walk', 'saveForm', 'del', 'status'].includes(a)) btn.textContent = t('wait'); }, 300);
+    const slow = setTimeout(() => { if (!btn?.isConnected) return; btn.classList.add('wait'); if (['submit', 'find', 'cancel', 'walk', 'saveForm', 'del', 'incDel', 'status'].includes(a)) btn.textContent = t('wait'); }, 300);
     try { await ACT[a](...v); } catch (e) { if (!e.code) console.error(e); S.err = errText(e); if (dlg) { toast(S.err); if (!['pay', 'move', 'walk'].includes(dlg.kind)) dialog(); } }
     clearTimeout(slow); if (btn?.classList.contains('wait')) { btn.classList.remove('wait'); btn.innerHTML = label; }
-    S.busy = false; if (!['install', 'installNow', 'jump', 'open', 'close', 'mday', 'wday', 'wtime', 'walkOpen', 'moveOpen', 'cancelAsk', 'delAsk', 'hideAsk', 'clearAsk', 'amove'].includes(a) || S.err) render();
+    S.busy = false; if (!['install', 'installNow', 'jump', 'open', 'close', 'mday', 'wday', 'wtime', 'walkOpen', 'moveOpen', 'cancelAsk', 'incAsk', 'delAsk', 'hideAsk', 'clearAsk', 'amove'].includes(a) || S.err) render();
   }
   const shrink = file => new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file); i.onerror = () => no(fail('bad')); i.onload = () => { const k = Math.min(1, 1000 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .84)); }; i.src = u; });
   const NUM = ['duration', 'deposit', 'free_hours', 'lead', 'service_id'];
@@ -232,6 +250,10 @@ export async function start(api, saved) {
     const k = f.dataset.save; if (f.dataset.id) o.id = +f.dataset.id;
     if (k === 'login') { await api.login(f.querySelector('#l-e')?.value, f.querySelector('#l-p').value); S.err = ''; return loadAdmin(); }
     if (k === 'signup') { await api.signup(o); S.err = ''; S.menu = 'shop'; return loadAdmin(); }
+    if (k === 'income') { // 金額可打 1,200 或 NT$1200
+      const a = o.amount.normalize('NFKC').replace(/NT\$?|[$,\s元]/gi, ''); if (!/^\d{1,8}$/.test(a) || !+a) throw fail('amount'); if (!isDay(o.day) || o.day > now().day) throw fail('bad');
+      await api.addIncome({ day: o.day, amount: +a, note: o.note }); S.incDay = o.day; S.inc = o.day.slice(0, 7); S.err = ''; savedForm = formKey(f); await loadAdmin(); return toast(t('saved'));
+    }
     if (k === 'service') { o.duration ||= null; Object.assign(o, parsePrice(o.price)); if (o.price > 100000) throw fail('bad'); }
     if (k === 'shop') o.color = A.shop.color;
     if (k === 'style') { o.url = igUrl(o.url); if (o.url == null) throw fail('ig'); o.image = await shrink(f.querySelector('[type=file]').files[0]); }

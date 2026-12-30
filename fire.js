@@ -1,7 +1,7 @@
 // 用 Firebase 存資料：所有裝置即時同步。權限由 firestore.rules 把關，這裡的檢查只是為了給出清楚的提示
-import * as fb from './fb.js?v=4bc605c4';
-import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=4bc605c4';
-import shopData from './shop-data.js?v=4bc605c4';
+import * as fb from './fb.js?v=515c21bf';
+import { slotsFor, pickStaff, minutesOf, minutesUntil, monthRange, nextFor, nowIn, addDays, STEP } from './core.js?v=515c21bf';
+import shopData from './shop-data.js?v=515c21bf';
 
 // 後台只輸入密碼，帳號固定是這個（不是真的信箱）；firestore.rules 也用它認店主
 const OWNER = 'owner@lemon-nail.firebaseapp.com';
@@ -16,7 +16,7 @@ const byId = o => Object.values(o || {}).sort((a, b) => a.id - b.id);
 export function makeFire(config) {
   const app = fb.initializeApp(config), auth = fb.getAuth(app), db = fb.getFirestore(app);
   const at = (c, id) => fb.doc(db, c, id);
-  const live = { shop: null, styles: [], bookings: [], from: null, address: '' }, listeners = new Set();
+  const live = { shop: null, styles: [], bookings: [], from: null, address: '', income: [], incomeErr: '' }, listeners = new Set();
   let timer, stopBookings, last = null, owner = null;
   const changed = () => { clearTimeout(timer); timer = setTimeout(() => listeners.forEach(f => f()), 150); };
   const ready = new Promise(ok => { const stop = fb.onAuthStateChanged(auth, () => { stop(); ok(); }); });
@@ -87,6 +87,14 @@ export function makeFire(config) {
     }
     owner = uid; await first(at('private', 'info'), s => { live.address = s.exists() ? s.data().address : ''; }); return true;
   }
+  /* 營收：每個月一份文件，只有店主讀得到 */
+  let stopIncome;
+  const followIncome = () => { if (stopIncome) return; stopIncome = fb.onSnapshot(fb.collection(db, 'owner'), s => { live.income = s.docs.flatMap(d => d.data().items || []); live.incomeErr = ''; changed(); }, e => { live.incomeErr = e.code === 'permission-denied' ? 'rules' : 'net'; changed(); }); };
+  async function editIncome(day, change) {
+    const m = day.slice(0, 7), ref = at('owner', `income-${m}`);
+    try { await fb.runTransaction(db, async tx => { const s = await tx.get(ref); tx.set(ref, { m, items: change(s.exists() ? s.data().items : []) }); }); } catch (e) { throw e.code === 'permission-denied' ? err('rules') : e; }
+    if (live.incomeErr) { stopIncome?.(); stopIncome = null; followIncome(); }
+  }
   const service = x => ({ ...x, n: Math.ceil(minutesOf(x) / STEP) }); // n = 占用幾個半小時，權限規則會用到
   function follow(day) { // 只訂閱需要的日期範圍，翻到更早的月份才往前擴大
     const from = [monthRange(day)[0], addDays(now().day, -45)].sort()[0]; if (live.from && live.from <= from) return Promise.resolve();
@@ -121,12 +129,13 @@ export function makeFire(config) {
     cancel: async (code, phone) => { const b = await commit(idOf(code, phone), x => { if (x?.status !== 'confirmed' || minutesUntil(x.day, x.s, now()) <= 0) throw err('state'); return { ...x, status: 'cancelled' }; }); return view(b); },
     move: async (code, phone, q) => moveTo(idOf(code, phone), await read(code, phone), q, false),
     admin: async day => {
-      if (!await asOwner()) return null; await loadShop(); await follow(day);
+      if (!await asOwner()) return null; await loadShop(); await follow(day); followIncome();
       const [a, z] = monthRange(day), all = live.bookings.map(view).sort((x, y) => x.s - y.s), p = pub();
-      return { ...p, shop: { ...p.shop, address: live.address }, bookings: all.filter(b => b.day === day), month: all.filter(b => b.day >= a && b.day <= z), todo: [] };
+      return { ...p, shop: { ...p.shop, address: live.address }, bookings: all.filter(b => b.day === day), month: all.filter(b => b.day >= a && b.day <= z), todo: [], income: live.income, incomeErr: live.incomeErr };
     },
     login: async (_, password) => { if (weak(password)) throw err('weak'); await ready; try { await fb.signInWithEmailAndPassword(auth, OWNER, password); } catch (e) { throw /too-many|network/.test(e.code) ? e : err('password'); } },
-    logout: async () => { stopBookings?.(); live.from = owner = null; live.bookings = []; await fb.signOut(auth); },
+    addIncome: ({ day, amount, note }) => editIncome(day, l => [...l, { id: `${Date.now()}${codeOf()}`, day, amount, note }]), delIncome: ({ id, day }) => editIncome(day, l => l.filter(x => x.id !== id)),
+    logout: async () => { stopBookings?.(); stopIncome?.(); stopIncome = null; live.income = []; live.from = owner = null; live.bookings = []; await fb.signOut(auth); },
     status: async (no, to) => { const [id] = mine(no); await commit(id, b => { if (!nextFor(b, now()).includes(to)) throw err('state'); return { ...b, status: to }; }); },
     adminMove: async (no, q) => moveTo(...mine(no), q, true), adminBook: q => create(q, true), save, remove, deposit: async () => {}, hide: async () => {},
   };
